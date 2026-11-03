@@ -16,9 +16,17 @@
 - MP4 时钟 2.0668→4.068 秒;对页面实际访问的代理 URL 请求 0–1023 字节,收到 206、`Content-Range: bytes 0-1023/178570` 与 1024 字节。页面自己上报了进度。日志 `mp4-f9c16993/mp4.log`。
 - 英文选择写入书架,重开后仍为 English,1 秒处活动 cue 为 `Subtitle rendering proof`;关闭字幕后重开仍是关闭,无活动 cue。日志 `english-221e7cb4/subtitles.log`、`off-6e8c1c70/subtitles.log`。这些是实际 WebView 状态与选择事件,不把只捕获原生层的截图当字幕视觉证据。
 
-上述相对路径均位于 `E:/Temp/nk-core-2c9-runtime/`。它们是开发探针结果,不充当安装包内媒体播放、跨进程续播或扬声器发声的证据。
+上述相对路径均位于 `E:/Temp/nk-core-2c9-runtime/`。它们是开发探针结果,不充当安装包内媒体播放、跨进程续播或扬声器发声的证据;本候选安装包的独立补验见下节。
 
 同提交生成 0.2.7 Windows ZIP(21,566,668 字节,SHA-256 `dc0e1755a31eaf594dc0d7fe557e4e81ff0d85fe9b88cdbaa6a65b59530a0682`)与 setup(18,717,679 字节,SHA-256 `b7151c7b9c8664c5f94db51dca7da3bf3d38ef5159006dfbc4534f675094c0a8`),CRC/逐文件哈希/版本核对通过,日志 `package-build.log`。用 `/S /NOREGISTER /D=<临时目录>` 实际安装,安装后 exe 与 ZIP 哈希一致,实际 `-version` 报告 `db024bd`/`2c9c83b`。`-data-dir` 使用全新资料,桌面工具看到主窗及控件并截图;通过关闭按钮退出后,窗口和进程均消失,未发送终止信号。静默卸载移除了临时安装,保留了实际资料。回执 `installed-3b9a806a/receipt.json`,截图 `window.png`,退出和卸载日志在同一目录。包未公开发布;macOS 新 pin 的消费端验收仍未完成。
+
+## 新 Core 候选的安装包内媒体补验(2026-11-03)
+
+Lead 在 Windows 实际安装 0.2.7/`db024bd`(Core `2c9c83b`)后,通过原生视频搜索→详情→选集进入包内 WebView。`-data-dir` 使用全新资料,只预置仓库本地视频夹具的源定义,未注入 Cookie 或进度;本轮不验证源安装 UI。播放器先显示中文字幕,同一暂停画面通过字幕选择框切到 English 后显示 `Subtitle rendering proof`,再关闭后字幕消失,`videoSubtitles.choice.off=true` 写入磁盘。原生播放控件让画面与时钟从 0:00 前进到 0:10。夹具日志确认所有 Referer/Cookie 校验为 true,清单 200 且无 Range/If-Range,媒体为精确长度的 206 字节范围,英文清单与 VTT 被请求。
+
+通过页面进度条保存 2.977162 秒后,正常关闭全部四个窗口,确认旧 PID `38364` 已退出,再启动同一已安装 exe(PID `20864`)与同一实际资料。主窗单独关闭不会结束仍有子窗的进程,该初次检查未通过的日志保留。新进程通过原生搜索重新建立夹具会话,点击「继续观看」,页面 URL 带 `start=2.977162`;恢复视频区域与保存画面逐像素一致,与起始帧和片尾均不同,字幕保持关闭。没有向播放器补写进度,也不声称自动跨进程登录。
+
+回执、窗口截图、HTTP 与比对日志在 `E:/Temp/nk-core-2c9-runtime/media-installed-0c334515/`: `receipt.json`、`chinese.png`、`english.png`、`off.png`、`resume-before.png`、`resumed.png`、`fixture.log`、`verify-media.log`。最后正常关闭本轮全部窗口,停止本轮夹具并确认端口关闭,静默卸载临时安装且实际资料逐文件哈希保持不变(`cleanup.log`、`uninstall.log`)。这次补上新 pin 安装包内媒体和跨进程续播证据,不覆盖无音轨夹具无法证明的音频/扬声器、PiP、真实站点或 macOS;两个客户端 main 的 pin 仍未升级。
 
 ## 可指定资料目录
 
