@@ -2,6 +2,10 @@
 
 English | [简体中文](STATUS.md)
 
+## Core 3be57b5 consumer candidate (2026-11-03)
+
+Branch `update/core-3be57b5` starts from integrated main and selects published `3be57b5ceb848bb9623c090abc463764add14de4`, resolving its module to clean fixed worktree `E:/Temp/core-3be-consumer`. Seven checks pass, including pin, vet and the full race suite; log `E:/Temp/nk-3be-candidates/desktop-check.log`. New-pin windows/installed packages/macOS are not accepted yet. Earlier installed-media results at `a079ce7`/Core `b55c1a4` keep their original attribution. Desktop still connects to locally installed Magpie rather than using the mobile plugin API; main remains pinned to `4f213ff`.
+
 **Desktop main integration (2026-11-03)**: the earlier confusion between Nekophage's working branch and main has been corrected. Before integration, actual main was `28be4bd`/Core `214e778`; inspection log `E:/Temp/core-magpie-first-chunk-evidence/desktop-main-ref.log`. The `fix/subtitle-record-cap` branch has now fast-forwarded actual main to `67fc877`, pinned to `4f213ff`, with the source branch retained. WebView probe isolation was ported and accidentally tracked Python bytecode removed. Seven checks and isolated Windows reading pass: two decoded pages, double-page layout, 55% progress and reopening at 1200, with only the current chapter's storage key. Receipt `E:/Temp/nk-desktop-integration/receipt.json`. The `a079ce7`/Core `b55c1a4` Windows package remains a separate candidate, pending new-pin macOS consumer acceptance. Nekularity main remains pinned to `4f213ff`.
 
 Updated 2026-11-03. Sections distinguish Windows live sites, loopback media fixtures, native windows, unit tests and macOS.

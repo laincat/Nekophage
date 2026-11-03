@@ -2,6 +2,10 @@
 
 [English](STATUS.en.md) | 简体中文
 
+## Core 3be57b5 消费端候选(2026-11-03)
+
+本分支 `update/core-3be57b5` 从已整合的 main 建立,指向已发布 `3be57b5ceb848bb9623c090abc463764add14de4`,模块解析到干净的固定工作树 `E:/Temp/core-3be-consumer`。七项检查通过,包含 pin、vet 与全套 race,日志 `E:/Temp/nk-3be-candidates/desktop-check.log`。本候选新 pin 的窗口/安装包/macOS 验收尚未进行;此前 `a079ce7`/Core `b55c1a4` 的安装包媒体结果保留原提交归属。桌面仍连接本机 Magpie,不声称改走 mobile 插件 API;main pin 保持 `4f213ff`。
+
 **桌面主线整合(2026-11-03)**:先前把 Nekophage 工作分支称作 main 的口径已更正;整合前真正 main 为 `28be4bd`/Core `214e778`,核对日志 `E:/Temp/core-magpie-first-chunk-evidence/desktop-main-ref.log`。现已将 `fix/subtitle-record-cap` 快进整合为真正 main 的 `67fc877`,pin 为 `4f213ff`,原分支保留;同时带回 WebView 探针隔离修复并移除误入版本控制的 Python 缓存。七项检查与 Windows 隔离阅读回归通过:两页解码、双页、55% 进度、重开恢复 1200,仅有本次章节存储键。回执 `E:/Temp/nk-desktop-integration/receipt.json`。`a079ce7`/Core `b55c1a4` 的 Windows 包仍属于独立候选,新 pin 的 macOS 消费端尚未验收;Nekularity main 仍 pin `4f213ff`。
 
 更新:2026-11-03。以下按章节区分 Windows 真实站点、loopback 媒体夹具、原生窗口、单测与 macOS 的证据。
