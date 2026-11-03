@@ -2,6 +2,12 @@
 
 [English](STATUS.en.md) | 简体中文
 
+## 验证已保存的关闭字幕跨进程恢复(2026-11-04)
+
+Mac 曾读到关闭/value=-1/已解码画面,但 subcheck 无条件要求初始活动字幕而失败。新增显式 -baseline-off,先确认磁盘已有关闭选择,再要求有字幕选项、可见控件、真实解码且暂停在1秒、选择关闭、无 showing 轨和活动文本;两次连续采样匹配后才操作控件。默认路径仍要求活动字幕,-baseline-off不能与-baseline-text并用。既有 desktop-probes 的英文→关闭流程后复用同一资料启动第二个进程验证,不改播放器行为。
+
+Lead 在 Windows/Core3be57b5 的实际 WebView2 通过中文默认→英文、英文→关闭、新进程关闭恢复及页面重开;无已存关闭、强制活动字幕、缺失媒体三种反例均非零退出。修复前同一关闭资料因活动字幕前提失败。证据 `E:/Temp/nk-subcheck-off-evidence/receipt.json`、`before.log`。这是开发探针执行,不借此声称 Mac 或安装版通过;未重跑完整桌面窗口套件。
+
 ## 修复已保存字幕被 HLS 默认选择覆盖(2026-11-03)
 
 安装版 f7b99d1 曾出现 English 已选但未请求字幕清单。Lead 用既有 subcheck 加预置英文资料在 Core 3be57b5 上复现:视频已解码 320 像素宽,时间为 1 秒,下拉框 English,却无 showing 字幕轨或活动文本。HLS.js 1.7.4 的 switchLevel 先计算默认轨,发出 SUBTITLE_TRACKS_UPDATED 后才应用它;页面在该通知里同步恢复设置,会被覆盖。现将该回调里的恢复动作放到 microtask,待 HLS 完成本次内部选择后应用用户选择。

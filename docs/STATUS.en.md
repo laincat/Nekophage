@@ -2,6 +2,12 @@
 
 English | [简体中文](STATUS.md)
 
+## Verify saved subtitle-off across processes (2026-11-04)
+
+Mac previously observed off/value=-1/a decoded frame, but subcheck failed because it unconditionally required an initial active subtitle. Explicit -baseline-off first requires an already saved off choice, then subtitle options, visible controls, a decoded frame paused at one second, off selected, no showing track and no active text. Two consecutive matching samples are required before changing the control. The default still requires active text, and -baseline-off cannot be combined with -baseline-text. Existing desktop-probes now reuse the English→off profile in a second process, without changing player behavior.
+
+The Lead passed actual Windows/Core3be57b5 WebView2 runs for default Chinese→English, English→off, a new process restoring off and a page reopen. Missing saved-off data, an active-text requirement and missing media each correctly exit nonzero. Before the change the same saved-off profile failed the active-text prerequisite. Evidence: `E:/Temp/nk-subcheck-off-evidence/receipt.json`, `before.log`. This is development-probe execution, not Mac or installed-app acceptance; the full desktop window suite was not rerun.
+
 ## Fix saved subtitles overwritten by the HLS default (2026-11-03)
 
 Installed f7b99d1 once displayed English without requesting a subtitle playlist. The Lead reproduced it with the existing subcheck and a saved English profile at Core 3be57b5: decoded width 320, position one second, English selected, but no showing track or active text. HLS.js 1.7.4 switchLevel computes a default, emits SUBTITLE_TRACKS_UPDATED and then applies that default, overwriting a choice restored synchronously by the page listener. The listener now schedules restoration in a microtask after HLS completes its internal selection.
