@@ -12,7 +12,7 @@ Mac 源码传输仍待解决:物理网段检查未发现 192.168.31.* 活动 en 
 
 Lead 在 Windows 实际安装功能提交 `f7b99d1`/Core `3be57b5`,使用全新业务与 WebView 目录,只预置本地源定义,不注入 Cookie 或进度。原生搜索→详情→选集进入 HLS 播放,中文与英文字幕实际可见。首次播放到片尾后按既定规则清除进度;通过原生进度条定位后,页面保存 `3.030709` 秒。旧进程经正常逐窗关闭退出,新进程经搜索建立夹具会话后点「继续观看」,页面 start 值为 `3.030709`,英文选择保留,恢复视频区域与保存帧逐像素相同。所有清单均为无 Range 的 200,媒体均为鉴权通过、长度准确的 206 Range。
 
-本次关闭字幕的 Home 按键被电脑工具以 `foreground_unavailable` 拒绝且未发送,未通过其他通道重试该输入,因此关闭字幕保留待验。夹具无音轨,不证明扬声器、PiP、真实站点、自动登录、源安装 UI 或 macOS。两次进程均正常关闭;本任务夹具经身份核对停止并确认端口关闭,临时安装卸载,业务资料文件哈希不变。回执、HTTP/截图核验及清理日志见 `E:/Temp/nk-3be-candidates/installed-media-55cca19b/receipt.json`、`verify-media.log`、`cleanup.log`。客户端 main pin 仍为 `4f213ff`。
+本次关闭字幕的 Home 按键被电脑工具以 `foreground_unavailable` 拒绝且未发送,未通过其他通道重试该输入,因此关闭字幕保留待验。后续单独复测尝试 UIA expand/set_value,选择读回仍为 English;随后 End 按键被 `DESKTOP_INPUT_BUSY` 拒绝,未发送。该轮保留为未验收,回执 `E:/Temp/nk-3be-candidates/subtitle-off-5261666d/receipt.json`;只按路径身份终止本轮临时进程并卸载,资料哈希不变,不把这次清理当正常关窗证据。夹具无音轨,不证明扬声器、PiP、真实站点、自动登录、源安装 UI 或 macOS。两次进程均正常关闭;本任务夹具经身份核对停止并确认端口关闭,临时安装卸载,业务资料文件哈希不变。回执、HTTP/截图核验及清理日志见 `E:/Temp/nk-3be-candidates/installed-media-55cca19b/receipt.json`、`verify-media.log`、`cleanup.log`。客户端 main pin 仍为 `4f213ff`。
 
 ## Core 3be57b5 消费端候选(2026-11-03)
 
