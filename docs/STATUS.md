@@ -16,7 +16,11 @@ Lead 本机在 `e21b04c`/Core `b55c1a4` 首轮运行搜索、阅读与 HLS 成�
 
 在同一候选加该隔离改动后,用全新业务目录复测三条命令均通过,日志位于 `E:/Temp/nk-b55-candidates/windows-private/`: `search.log` 显示一个搜索结果、详情与一章;`reader.log` 显示两页真实解码、55% 进度、左右双页布局与重开恢复 1200,进度键仅包含本次章节;`hls.log` 显示 HLS.js 解码 320×180、时钟 0→2 秒、两条活动中文字幕 cue、鉴权校验通过的清单/分片请求和页面重开恢复 2.042 秒。源码差异保存在 `changes.patch`。这些是修改后开发窗口的证据,不归属于未修改的 e21b04c 安装包,不证明跨进程恢复、字幕视觉叠加、精确 206 响应、音频或 macOS。主线 pin 尚未升级。
 
-Windows 本机随后从 `a079ce7` 构建 0.2.7 ZIP 与 NSIS 安装器,ZIP CRC、解包文件哈希和版本核对通过;以 `/S /NOREGISTER` 安装到独立目录后,安装版可执行文件的 SHA-256 与 ZIP 中一致,`-version` 报告该提交和 Core `b55c1a4`。日志与回执位于 `E:/Temp/nk-b55-candidates/package-a079/`。该安装保留供后续窗口验收,尚未验证安装版窗口、媒体或卸载;包未发布。
+Windows 本机随后从 `a079ce7` 构建 0.2.7 ZIP 与 NSIS 安装器,ZIP CRC、解包文件哈希和版本核对通过;以 `/S /NOREGISTER` 安装到独立目录后,安装版可执行文件的 SHA-256 与 ZIP 中一致,`-version` 报告该提交和 Core `b55c1a4`。日志与回执位于 `E:/Temp/nk-b55-candidates/package-a079/`。该安装现已完成以下窗口、媒体和卸载验收;包未发布。
+
+Lead 通过 Cindy 桌面工具操纵同一安装版 `a079ce7`/Core `b55c1a4`,在独立业务目录及子进程 APPDATA/LOCALAPPDATA 下完成原生视频搜索→详情→选集→HLS 播放。只预置夹具源定义,没有注入 Cookie 或进度,不验证源安装 UI。中文与英文字幕均在真实画面中可见,关闭后字幕消失;清单 200 且不带 Range/If-Range,媒体精确字节范围 206,全部 Referer/Cookie 校验通过。页面进度条写入 2.977162 秒及 English 选择;逐窗关闭旧 PID 26040,确认进程退出后用 PID 22588 重启同一 exe/资料,重新搜索建立夹具登录并点击「继续观看」,恢复 URL 带 start=2.977162,视频区域与保存画面逐像素一致且与起始帧不同,English 字幕仍可见。关闭字幕后 off=true 落盘。
+
+回执与日志在 `E:/Temp/nk-b55-candidates/installed-media-587be532/`: `receipt.json`、`verify-media.log`、`fixture.log`、`first-exit.log`、`cleanup.log`;画面见 `played.png`、`english.png`、`resumed.png`、`off.png`。后台 Alt+F4 未关闭详情窗,后续 UIA 关闭成功;首次清理脚本因路径转义而被身份检查中止,改正后清理通过,失败日志保留。两次应用进程均由原生关闭按钮退出,本轮服务已停止且端口关闭,静默卸载移除了临时安装,业务资料逐文件哈希不变。这不覆盖无音轨夹具无法证明的扬声器、PiP、macOS 或真实站点;main pin 尚未升级。
 
 ## Core 2c9c83b 升级候选(2026-11-03)
 
