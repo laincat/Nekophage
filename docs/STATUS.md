@@ -4,11 +4,15 @@
 
 ## Core 3be57b5 消费端候选(2026-11-03)
 
-本分支 `update/core-3be57b5` 从已整合的 main 建立,指向已发布 `3be57b5ceb848bb9623c090abc463764add14de4`,模块解析到干净的固定工作树 `E:/Temp/core-3be-consumer`。七项检查通过,包含 pin、vet 与全套 race,日志 `E:/Temp/nk-3be-candidates/desktop-check.log`。本候选新 pin 的安装包/macOS 验收尚未进行,开发窗口 HLS 结果见下文;此前 `a079ce7`/Core `b55c1a4` 的安装包媒体结果保留原提交归属。桌面仍连接本机 Magpie,不声称改走 mobile 插件 API;main pin 保持 `4f213ff`。
+本分支 `update/core-3be57b5` 从已整合的 main 建立,指向已发布 `3be57b5ceb848bb9623c090abc463764add14de4`,模块解析到干净的固定工作树 `E:/Temp/core-3be-consumer`。七项检查通过,包含 pin、vet 与全套 race,日志 `E:/Temp/nk-3be-candidates/desktop-check.log`。本候选新 pin 的 Windows 安装包已完成隔离安装、原生窗口启动和正常卸载;安装版媒体及 macOS 仍待验收,开发窗口 HLS 结果见下文;此前 `a079ce7`/Core `b55c1a4` 的安装包媒体结果保留原提交归属。桌面仍连接本机 Magpie,不声称改走 mobile 插件 API;main pin 保持 `4f213ff`。
 
 **桌面主线整合(2026-11-03)**:先前把 Nekophage 工作分支称作 main 的口径已更正;整合前真正 main 为 `28be4bd`/Core `214e778`,核对日志 `E:/Temp/core-magpie-first-chunk-evidence/desktop-main-ref.log`。现已将 `fix/subtitle-record-cap` 快进整合为真正 main 的 `67fc877`,pin 为 `4f213ff`,原分支保留;同时带回 WebView 探针隔离修复并移除误入版本控制的 Python 缓存。七项检查与 Windows 隔离阅读回归通过:两页解码、双页、55% 进度、重开恢复 1200,仅有本次章节存储键。回执 `E:/Temp/nk-desktop-integration/receipt.json`。`a079ce7`/Core `b55c1a4` 的 Windows 包仍属于独立候选,新 pin 的 macOS 消费端尚未验收;Nekularity main 仍 pin `4f213ff`。
 
 更新:2026-11-03。以下按章节区分 Windows 真实站点、loopback 媒体夹具、原生窗口、单测与 macOS 的证据。
+
+## Core 3be57b5 Windows 安装包(2026-11-03)
+
+Lead 构建并核验 `f7b99d1`/Core `3be57b5` 的 Windows ZIP 与未签名 NSIS 安装器。ZIP 21,566,601 bytes,SHA-256 `001cbb63ac3b45d08c4656d53e53394795650d34319eab6f40c1bd9c3a47b872`;安装器 18,721,612 bytes,SHA-256 `31b4f66a5b225cb2aa7cd60a73a01ed1c731a016531ee710ea1e85ad4ce04533`。ZIP CRC、包内校验和及可执行版本通过。使用 `/S /NOREGISTER` 安装到全新目录,安装版 exe 与 ZIP 内 SHA-256 一致,隔离资料下实际出现 Nekophage 原生窗口,正常关窗退出码 0;卸载退出码 0,隔离资料哨兵保留。日志和回执在 `E:/Temp/nk-3be-candidates/package-f7b/installed-01a05a6e/`。此测试没有操作播放器,不代替安装版媒体或跨进程续播验收。
 
 ## Core 3be57b5 开发窗口 HLS 与探针等待修复(2026-11-03)
 

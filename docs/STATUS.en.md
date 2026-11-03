@@ -4,11 +4,15 @@ English | [简体中文](STATUS.md)
 
 ## Core 3be57b5 consumer candidate (2026-11-03)
 
-Branch `update/core-3be57b5` starts from integrated main and selects published `3be57b5ceb848bb9623c090abc463764add14de4`, resolving its module to clean fixed worktree `E:/Temp/core-3be-consumer`. Seven checks pass, including pin, vet and the full race suite; log `E:/Temp/nk-3be-candidates/desktop-check.log`. New-pin installed-package/macOS acceptance remains pending; development-window HLS results follow below. Earlier installed-media results at `a079ce7`/Core `b55c1a4` keep their original attribution. Desktop still connects to locally installed Magpie rather than using the mobile plugin API; main remains pinned to `4f213ff`.
+Branch `update/core-3be57b5` starts from integrated main and selects published `3be57b5ceb848bb9623c090abc463764add14de4`, resolving its module to clean fixed worktree `E:/Temp/core-3be-consumer`. Seven checks pass, including pin, vet and the full race suite; log `E:/Temp/nk-3be-candidates/desktop-check.log`. The new-pin Windows package passed isolated installation, native-window launch and normal uninstall; installed-package media and macOS acceptance remain pending. Development-window HLS results follow below. Earlier installed-media results at `a079ce7`/Core `b55c1a4` keep their original attribution. Desktop still connects to locally installed Magpie rather than using the mobile plugin API; main remains pinned to `4f213ff`.
 
 **Desktop main integration (2026-11-03)**: the earlier confusion between Nekophage's working branch and main has been corrected. Before integration, actual main was `28be4bd`/Core `214e778`; inspection log `E:/Temp/core-magpie-first-chunk-evidence/desktop-main-ref.log`. The `fix/subtitle-record-cap` branch has now fast-forwarded actual main to `67fc877`, pinned to `4f213ff`, with the source branch retained. WebView probe isolation was ported and accidentally tracked Python bytecode removed. Seven checks and isolated Windows reading pass: two decoded pages, double-page layout, 55% progress and reopening at 1200, with only the current chapter's storage key. Receipt `E:/Temp/nk-desktop-integration/receipt.json`. The `a079ce7`/Core `b55c1a4` Windows package remains a separate candidate, pending new-pin macOS consumer acceptance. Nekularity main remains pinned to `4f213ff`.
 
 Updated 2026-11-03. Sections distinguish Windows live sites, loopback media fixtures, native windows, unit tests and macOS.
+
+## Core 3be57b5 Windows package (2026-11-03)
+
+The Lead built and verified the Windows ZIP and unsigned NSIS installer for `f7b99d1`/Core `3be57b5`. ZIP: 21,566,601 bytes, SHA-256 `001cbb63ac3b45d08c4656d53e53394795650d34319eab6f40c1bd9c3a47b872`; installer: 18,721,612 bytes, SHA-256 `31b4f66a5b225cb2aa7cd60a73a01ed1c731a016531ee710ea1e85ad4ce04533`. ZIP CRC, packaged checksums and executable version pass. Setup installed with `/S /NOREGISTER` in a fresh directory; the installed exe SHA-256 matched the ZIP, a Nekophage native window appeared with isolated data, normal close returned 0, uninstall returned 0, and the isolated profile sentinel remained. Log and receipt: `E:/Temp/nk-3be-candidates/package-f7b/installed-01a05a6e/`. This did not exercise the installed player or cross-process resume.
 
 ## Core 3be57b5 development HLS and probe wait fix (2026-11-03)
 
