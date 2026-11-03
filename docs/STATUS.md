@@ -10,6 +10,12 @@
 
 本候选来自 `f001b2e` 的消费端源码,此前 `db024bd`/Core `2c9c83b` 的安装包与媒体结果仍归属原提交。当前 pin 的构建/测试与窗口验收需分别记录,不复用旧结果。
 
+## b55c1a4 Windows 开发窗口与探针隔离修复(2026-11-03)
+
+Lead 本机在 `e21b04c`/Core `b55c1a4` 首轮运行搜索、阅读与 HLS 成功,但阅读日志出现其他历史章节的 localStorage 键;临时业务目录没有隔离默认 WebView 会话。该轮不算干净起点验收,原日志保留于 `E:/Temp/nk-b55-candidates/windows-a6222968/`。没有清除默认会话。随后 `readercheck` 使用临时 WebView 会话,`uicheck` 通过 DevOptions 给阅读器和播放器传递临时会话;正常应用的默认会话保持原行为。
+
+在同一候选加该隔离改动后,用全新业务目录复测三条命令均通过,日志位于 `E:/Temp/nk-b55-candidates/windows-private/`: `search.log` 显示一个搜索结果、详情与一章;`reader.log` 显示两页真实解码、55% 进度、左右双页布局与重开恢复 1200,进度键仅包含本次章节;`hls.log` 显示 HLS.js 解码 320×180、时钟 0→2 秒、两条活动中文字幕 cue、鉴权校验通过的清单/分片请求和页面重开恢复 2.042 秒。源码差异保存在 `changes.patch`。这些是修改后开发窗口的证据,不归属于未修改的 e21b04c 安装包,不证明跨进程恢复、字幕视觉叠加、精确 206 响应、音频或 macOS。主线 pin 尚未升级。
+
 ## Core 2c9c83b 升级候选(2026-11-03)
 
 独立分支 `update/core-2c9c83b` 指向 `2c9c83b409a7fa5933bf34b5773c31a67df944bd`,模块解析到该提交的干净 Core 工作树,生成的版本戳记一致。`bash scripts/check.sh` 七项通过,包含实际 pin 校验、vet 与全套 race,日志 `E:/Temp/nk-desk-core-2c9-check.log`。这不代表本候选在 macOS 开窗或媒体播放通过;原 `4f213ff` 的各项记录保留其原提交归属。主线尚未升级。

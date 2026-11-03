@@ -10,6 +10,12 @@ Branch `update/core-b55c1a4` selects published `b55c1a488746efc1454e4f4781e4e83d
 
 The candidate starts from consumer source at `f001b2e`. Earlier package/media evidence at `db024bd`/Core `2c9c83b` retains that attribution. Build/tests and windows at the current pin require their own records rather than reused results.
 
+## b55c1a4 Windows development windows and probe isolation fix (2026-11-03)
+
+The Lead's first local run at `e21b04c`/Core `b55c1a4` passed search, reading and HLS, but the reader log exposed localStorage keys from earlier chapters: a temporary business-data directory did not isolate the default WebView session. This run is not clean-start acceptance; original logs remain in `E:/Temp/nk-b55-candidates/windows-a6222968/`. The default session was not cleared. Subsequently, readercheck uses an ephemeral WebView session and uicheck passes an ephemeral session to reader/player views through DevOptions; the normal application's default session retains its behavior.
+
+All three commands passed again on the candidate plus this isolation change with fresh business-data directories. Logs in `E:/Temp/nk-b55-candidates/windows-private/`: `search.log` reports one result, detail and one chapter; `reader.log` reports two decoded pages, 55% progress, both double-page directions and reopening at 1200, with progress keys containing only the current chapter; `hls.log` reports HLS.js decoding at 320×180, clock 0→2 seconds, two active Chinese caption cues, authenticated manifest/fragment requests and page reopening at 2.042 seconds. Source differences are retained in `changes.patch`. These are modified development-window results, not acceptance of an unmodified e21b04c installed package, cross-process resume, visible caption overlays, exact 206 responses, audio or macOS. Main's pin is not upgraded.
+
 ## Candidate Core 2c9c83b upgrade (2026-11-03)
 
 Isolated branch `update/core-2c9c83b` points at `2c9c83b409a7fa5933bf34b5773c31a67df944bd`. The module resolves to a clean Core worktree at that commit and the generated revision stamp matches. All seven checks in `bash scripts/check.sh` pass, including actual-pin validation, vet and the complete race suite; log `E:/Temp/nk-desk-core-2c9-check.log`. This does not establish macOS window or media acceptance for this candidate. Existing `4f213ff` results retain their original commit attribution; main is not upgraded yet.
