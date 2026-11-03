@@ -4,6 +4,10 @@ English | [简体中文](STATUS.md)
 
 Updated 2026-11-03. Sections distinguish Windows live sites, loopback media fixtures, native windows, unit tests and macOS.
 
+## Candidate Core 2c9c83b upgrade (2026-11-03)
+
+Isolated branch `update/core-2c9c83b` points at `2c9c83b409a7fa5933bf34b5773c31a67df944bd`. The module resolves to a clean Core worktree at that commit and the generated revision stamp matches. All seven checks in `bash scripts/check.sh` pass, including actual-pin validation, vet and the complete race suite; log `E:/Temp/nk-desk-core-2c9-check.log`. This does not establish macOS window or media acceptance for this candidate. Existing `4f213ff` results retain their original commit attribution; main is not upgraded yet.
+
 ## Choosing a data directory
 
 The `-data-dir <directory>` launch option points application business data at the specified directory and creates it before use. A local Windows build was exercised: `-version` reports Core `4f213ff`, and pointing `-data-dir` at a fresh directory actually created `sources`; log `E:/Temp/nk-data-dir-win/verify.log`. Without the option, the existing user data directory is used. It covers sources, shelves, settings and cookies, without promising to redirect every system-framework cache or preference path.

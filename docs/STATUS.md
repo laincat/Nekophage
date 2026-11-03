@@ -4,6 +4,10 @@
 
 更新:2026-11-03。以下按章节区分 Windows 真实站点、loopback 媒体夹具、原生窗口、单测与 macOS 的证据。
 
+## Core 2c9c83b 升级候选(2026-11-03)
+
+独立分支 `update/core-2c9c83b` 指向 `2c9c83b409a7fa5933bf34b5773c31a67df944bd`,模块解析到该提交的干净 Core 工作树,生成的版本戳记一致。`bash scripts/check.sh` 七项通过,包含实际 pin 校验、vet 与全套 race,日志 `E:/Temp/nk-desk-core-2c9-check.log`。这不代表本候选在 macOS 开窗或媒体播放通过;原 `4f213ff` 的各项记录保留其原提交归属。主线尚未升级。
+
 ## 可指定资料目录
 
 启动参数 `-data-dir <目录>` 将应用业务资料指向指定目录,并在使用前创建该目录;不传参数时沿用原有用户资料目录。Windows 本机构建实测:`-version` 报告 Core `4f213ff`,`-data-dir` 指向全新目录后该目录内实际出现 `sources`,日志 `E:/Temp/nk-data-dir-win/verify.log`。它覆盖源、书架、设置和 Cookie 等应用数据,不承诺把系统框架的缓存与偏好路径全部重定向。
