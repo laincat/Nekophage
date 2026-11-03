@@ -2,6 +2,12 @@
 
 English | [简体中文](STATUS.md)
 
+## Reapply subtitles after WebKit adds a native track (2026-11-04)
+
+On Mac the Orca Worker reproduced this: with HLS.js active, adding the native track flipped the showing track to disabled, HLS retreated to -1 and aborted subtitle requests, so a saved English choice stopped displaying. The fix only schedules the existing choice for reapplication in a microtask on the addtrack callback (an explicit off included) and adds no state.
+
+The same patch passes in a Windows development WebView and installed build: the saved English active cue restores; choosing off removes the text and persists; normal per-window closure and a new process keep off, with the 3.030709-second position and identical video region. Installed requests were all authenticated and MP4 Range 206 lengths exact. Mac pre-fix failure and post-fix English/off/reopen logs are under `/tmp/nk-ca8-acceptance/evidence/`; Windows build and installed acceptance: `E:/Temp/nk-ca8-package/media97-fe96ad14/receipt.json`, `verify.log`. The Windows development WebView did not reproduce the failure before the patch, so this Mac defect is attributed to Mac evidence; the Windows result only shows the patch does not regress existing behavior. The fixture has no audio; normal close of the wrapper app remains blocked by screen_locked.
+
 ## Fix saved subtitles overwritten by the HLS default (2026-11-03)
 
 Installed f7b99d1 once displayed English without requesting a subtitle playlist. The Lead reproduced it with the existing subcheck and a saved English profile at Core 3be57b5: decoded width 320, position one second, English selected, but no showing track or active text. HLS.js 1.7.4 switchLevel computes a default, emits SUBTITLE_TRACKS_UPDATED and then applies that default, overwriting a choice restored synchronously by the page listener. The listener now schedules restoration in a microtask after HLS completes its internal selection.

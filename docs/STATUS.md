@@ -2,6 +2,12 @@
 
 [English](STATUS.en.md) | 简体中文
 
+## WebKit 新增原生轨后重新应用字幕(2026-11-04)
+
+Orca Worker 在 Mac 上复现:实际走 HLS.js 时,原生轨道加入后由 showing 变 disabled,HLS 轨道退回 -1 并中止字幕请求,已保存的英文选择不再显示。修复只在 addtrack 回调里把已有选择安排到 microtask 重新应用(关闭也照常),不新增状态。
+
+同一补丁在 Windows 开发 WebView 与安装版都通过:保存英文的活动 cue 恢复、选择关闭后文字消失并落盘、正常逐窗退出、新进程重开后仍为关闭、恢复位置 3.030709 秒且视频区域一致。安装版请求均鉴权,MP4 Range 206 长度准确。Mac 原提交的失败与修复后英文/关闭/重开日志在 `/tmp/nk-ca8-acceptance/evidence/`;Windows 构建与安装验收 `E:/Temp/nk-ca8-package/media97-fe96ad14/receipt.json`、`verify.log`。Windows 开发 WebView 在补丁前未复现该失败,故这项 Mac 缺陷由 Mac 证据归属,Windows 结果只说明补丁未破坏既有行为。夹具无音轨;包装 App 正常关闭仍受 screen_locked 阻塞。
+
 ## 修复已保存字幕被 HLS 默认选择覆盖(2026-11-03)
 
 安装版 f7b99d1 曾出现 English 已选但未请求字幕清单。Lead 用既有 subcheck 加预置英文资料在 Core 3be57b5 上复现:视频已解码 320 像素宽,时间为 1 秒,下拉框 English,却无 showing 字幕轨或活动文本。HLS.js 1.7.4 的 switchLevel 先计算默认轨,发出 SUBTITLE_TRACKS_UPDATED 后才应用它;页面在该通知里同步恢复设置,会被覆盖。现将该回调里的恢复动作放到 microtask,待 HLS 完成本次内部选择后应用用户选择。
