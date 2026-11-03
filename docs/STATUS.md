@@ -16,6 +16,8 @@ Lead 本机在 `e21b04c`/Core `b55c1a4` 首轮运行搜索、阅读与 HLS 成�
 
 在同一候选加该隔离改动后,用全新业务目录复测三条命令均通过,日志位于 `E:/Temp/nk-b55-candidates/windows-private/`: `search.log` 显示一个搜索结果、详情与一章;`reader.log` 显示两页真实解码、55% 进度、左右双页布局与重开恢复 1200,进度键仅包含本次章节;`hls.log` 显示 HLS.js 解码 320×180、时钟 0→2 秒、两条活动中文字幕 cue、鉴权校验通过的清单/分片请求和页面重开恢复 2.042 秒。源码差异保存在 `changes.patch`。这些是修改后开发窗口的证据,不归属于未修改的 e21b04c 安装包,不证明跨进程恢复、字幕视觉叠加、精确 206 响应、音频或 macOS。主线 pin 尚未升级。
 
+Windows 本机随后从 `a079ce7` 构建 0.2.7 ZIP 与 NSIS 安装器,ZIP CRC、解包文件哈希和版本核对通过;以 `/S /NOREGISTER` 安装到独立目录后,安装版可执行文件的 SHA-256 与 ZIP 中一致,`-version` 报告该提交和 Core `b55c1a4`。日志与回执位于 `E:/Temp/nk-b55-candidates/package-a079/`。该安装保留供后续窗口验收,尚未验证安装版窗口、媒体或卸载;包未发布。
+
 ## Core 2c9c83b 升级候选(2026-11-03)
 
 独立分支 `update/core-2c9c83b` 指向 `2c9c83b409a7fa5933bf34b5773c31a67df944bd`,模块解析到该提交的干净 Core 工作树,生成的版本戳记一致。`bash scripts/check.sh` 七项通过,包含实际 pin 校验、vet 与全套 race,日志 `E:/Temp/nk-desk-core-2c9-check.log`。这不代表本候选在 macOS 开窗或媒体播放通过;原 `4f213ff` 的各项记录保留其原提交归属。主线尚未升级。
