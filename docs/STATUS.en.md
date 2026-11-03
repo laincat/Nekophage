@@ -8,6 +8,18 @@ Updated 2026-11-03. Sections distinguish Windows live sites, loopback media fixt
 
 Isolated branch `update/core-2c9c83b` points at `2c9c83b409a7fa5933bf34b5773c31a67df944bd`. The module resolves to a clean Core worktree at that commit and the generated revision stamp matches. All seven checks in `bash scripts/check.sh` pass, including actual-pin validation, vet and the complete race suite; log `E:/Temp/nk-desk-core-2c9-check.log`. This does not establish macOS window or media acceptance for this candidate. Existing `4f213ff` results retain their original commit attribution; main is not upgraded yet.
 
+## Windows runtime and installation of the new Core candidate (2026-11-03)
+
+Execution channel: Lead's local Windows machine, source `db024bd`, Core `2c9c83b`; build inputs and clean module state are in `E:/Temp/nk-core-2c9-runtime/build-inputs.log`. Separate profiles were used for these development-path checks:
+
+- HLS.js decoded 320×180, with the clock advancing 0.00→2.00 seconds. The page pause event wrote 2.0423 seconds to the shelf and reopening restored 2.042 seconds. Two active subtitle cues include “字幕渲染检查”, with disabled/showing track modes. Manifests had no Range, media fragments requested byte ranges, and every Referer/Cookie check was true. Log `hls-f67a3372/hls.log`; video frame `frame.png` excludes caption overlays.
+- MP4 advanced 2.0668→4.068 seconds. Requesting bytes 0–1023 from a proxy URL the page actually used returned 206, `Content-Range: bytes 0-1023/178570`, and 1024 bytes. The page reported progress itself. Log `mp4-f9c16993/mp4.log`.
+- English was written to the shelf and remained selected after reopening, with `Subtitle rendering proof` active at one second. Choosing Off and reopening preserved Off with no active cue. Logs `english-221e7cb4/subtitles.log` and `off-6e8c1c70/subtitles.log`. These are actual WebView state and selection events; native-layer captures are not caption-visibility evidence.
+
+All relative paths above are under `E:/Temp/nk-core-2c9-runtime/`. These are development probes, not evidence for media inside the installed package, cross-process resume or audible speaker output.
+
+The same commit produced a 0.2.7 Windows ZIP (21,566,668 bytes, SHA-256 `dc0e1755a31eaf594dc0d7fe557e4e81ff0d85fe9b88cdbaa6a65b59530a0682`) and setup (18,717,679 bytes, SHA-256 `b7151c7b9c8664c5f94db51dca7da3bf3d38ef5159006dfbc4534f675094c0a8`), passing CRC, file hashes and version checks; log `package-build.log`. Actual `/S /NOREGISTER /D=<temporary directory>` installation produced an exe matching the ZIP, and `-version` reports `db024bd`/`2c9c83b`. A fresh `-data-dir` profile was used; the desktop tool observed and captured the main window and controls. Invoking Close removed both window and process without a termination signal. Silent uninstall removed the temporary installation and retained the actual profile. Receipt `installed-3b9a806a/receipt.json`, screenshot `window.png`, and exit/uninstall logs are in that directory. Packages are unpublished; macOS consumer acceptance at the new pin remains pending.
+
 ## Choosing a data directory
 
 The `-data-dir <directory>` launch option points application business data at the specified directory and creates it before use. A local Windows build was exercised: `-version` reports Core `4f213ff`, and pointing `-data-dir` at a fresh directory actually created `sources`; log `E:/Temp/nk-data-dir-win/verify.log`. Without the option, the existing user data directory is used. It covers sources, shelves, settings and cookies, without promising to redirect every system-framework cache or preference path.

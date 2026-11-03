@@ -8,6 +8,18 @@
 
 独立分支 `update/core-2c9c83b` 指向 `2c9c83b409a7fa5933bf34b5773c31a67df944bd`,模块解析到该提交的干净 Core 工作树,生成的版本戳记一致。`bash scripts/check.sh` 七项通过,包含实际 pin 校验、vet 与全套 race,日志 `E:/Temp/nk-desk-core-2c9-check.log`。这不代表本候选在 macOS 开窗或媒体播放通过;原 `4f213ff` 的各项记录保留其原提交归属。主线尚未升级。
 
+## 新 Core 候选的 Windows 运行与安装(2026-11-03)
+
+本轮执行渠道为 Lead 的 Windows 本机,受测源码 `db024bd`、Core `2c9c83b`,构建输入与干净模块状态记录在 `E:/Temp/nk-core-2c9-runtime/build-inputs.log`。使用独立资料目录完成以下开发路径验证:
+
+- HLS.js 实际解码 320×180,时钟 0.00→2.00 秒,页面暂停事件把 2.0423 秒写入书架,重开恢复 2.042 秒;两条活动字幕 cue 含「字幕渲染检查」,轨道为 disabled/showing。清单无 Range,媒体分片按字节范围请求,Referer/Cookie 校验全部 true。日志 `hls-f67a3372/hls.log`,视频帧 `frame.png`(不含字幕叠加)。
+- MP4 时钟 2.0668→4.068 秒;对页面实际访问的代理 URL 请求 0–1023 字节,收到 206、`Content-Range: bytes 0-1023/178570` 与 1024 字节。页面自己上报了进度。日志 `mp4-f9c16993/mp4.log`。
+- 英文选择写入书架,重开后仍为 English,1 秒处活动 cue 为 `Subtitle rendering proof`;关闭字幕后重开仍是关闭,无活动 cue。日志 `english-221e7cb4/subtitles.log`、`off-6e8c1c70/subtitles.log`。这些是实际 WebView 状态与选择事件,不把只捕获原生层的截图当字幕视觉证据。
+
+上述相对路径均位于 `E:/Temp/nk-core-2c9-runtime/`。它们是开发探针结果,不充当安装包内媒体播放、跨进程续播或扬声器发声的证据。
+
+同提交生成 0.2.7 Windows ZIP(21,566,668 字节,SHA-256 `dc0e1755a31eaf594dc0d7fe557e4e81ff0d85fe9b88cdbaa6a65b59530a0682`)与 setup(18,717,679 字节,SHA-256 `b7151c7b9c8664c5f94db51dca7da3bf3d38ef5159006dfbc4534f675094c0a8`),CRC/逐文件哈希/版本核对通过,日志 `package-build.log`。用 `/S /NOREGISTER /D=<临时目录>` 实际安装,安装后 exe 与 ZIP 哈希一致,实际 `-version` 报告 `db024bd`/`2c9c83b`。`-data-dir` 使用全新资料,桌面工具看到主窗及控件并截图;通过关闭按钮退出后,窗口和进程均消失,未发送终止信号。静默卸载移除了临时安装,保留了实际资料。回执 `installed-3b9a806a/receipt.json`,截图 `window.png`,退出和卸载日志在同一目录。包未公开发布;macOS 新 pin 的消费端验收仍未完成。
+
 ## 可指定资料目录
 
 启动参数 `-data-dir <目录>` 将应用业务资料指向指定目录,并在使用前创建该目录;不传参数时沿用原有用户资料目录。Windows 本机构建实测:`-version` 报告 Core `4f213ff`,`-data-dir` 指向全新目录后该目录内实际出现 `sources`,日志 `E:/Temp/nk-data-dir-win/verify.log`。它覆盖源、书架、设置和 Cookie 等应用数据,不承诺把系统框架的缓存与偏好路径全部重定向。
