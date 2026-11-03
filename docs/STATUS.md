@@ -4,6 +4,12 @@
 
 更新:2026-11-03。以下按章节区分 Windows 真实站点、loopback 媒体夹具、原生窗口、单测与 macOS 的证据。
 
+## Core b55c1a4 消费端候选(2026-11-03)
+
+当前分支 `update/core-b55c1a4` 指向已发布的 `b55c1a488746efc1454e4f4781e4e83dc577d187`,模块解析到 `E:/Temp/core-b55-consumer` 的干净固定工作树。生成的版本戳由 fetch-core.sh 同步。该 Core 含公开 mobile Magpie 的聊天取消修复,桌面仍连接本机 Magpie,不声称桌面改走该 mobile API。
+
+本候选来自 `f001b2e` 的消费端源码,此前 `db024bd`/Core `2c9c83b` 的安装包与媒体结果仍归属原提交。当前 pin 的构建/测试与窗口验收需分别记录,不复用旧结果。
+
 ## Core 2c9c83b 升级候选(2026-11-03)
 
 独立分支 `update/core-2c9c83b` 指向 `2c9c83b409a7fa5933bf34b5773c31a67df944bd`,模块解析到该提交的干净 Core 工作树,生成的版本戳记一致。`bash scripts/check.sh` 七项通过,包含实际 pin 校验、vet 与全套 race,日志 `E:/Temp/nk-desk-core-2c9-check.log`。这不代表本候选在 macOS 开窗或媒体播放通过;原 `4f213ff` 的各项记录保留其原提交归属。主线尚未升级。

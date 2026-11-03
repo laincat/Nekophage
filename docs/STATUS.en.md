@@ -4,6 +4,12 @@ English | [简体中文](STATUS.md)
 
 Updated 2026-11-03. Sections distinguish Windows live sites, loopback media fixtures, native windows, unit tests and macOS.
 
+## Core b55c1a4 consumer candidate (2026-11-03)
+
+Branch `update/core-b55c1a4` selects published `b55c1a488746efc1454e4f4781e4e83dc577d187`, resolving the module to the clean fixed worktree `E:/Temp/core-b55-consumer`. fetch-core.sh synchronizes the generated revision stamp. This Core includes the public mobile Magpie chat-cancellation fix; desktop still connects to locally installed Magpie and is not claimed to call that mobile API.
+
+The candidate starts from consumer source at `f001b2e`. Earlier package/media evidence at `db024bd`/Core `2c9c83b` retains that attribution. Build/tests and windows at the current pin require their own records rather than reused results.
+
 ## Candidate Core 2c9c83b upgrade (2026-11-03)
 
 Isolated branch `update/core-2c9c83b` points at `2c9c83b409a7fa5933bf34b5773c31a67df944bd`. The module resolves to a clean Core worktree at that commit and the generated revision stamp matches. All seven checks in `bash scripts/check.sh` pass, including actual-pin validation, vet and the complete race suite; log `E:/Temp/nk-desk-core-2c9-check.log`. This does not establish macOS window or media acceptance for this candidate. Existing `4f213ff` results retain their original commit attribution; main is not upgraded yet.
