@@ -1,0 +1,40 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-26]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Same gate as `sh scripts/check.sh`: Core checkout at upstream main, then
+      # gofmt, the linked-Core check, vet, race tests and bilingual docs.
+      - name: Core checkout
+        run: sh scripts/fetch-core.sh
+      - name: check
+        run: sh scripts/check.sh
+      - name: logs
+        if: failure()
+        run: for f in build/check-*.log; do echo "== $f"; cat "$f"; done
