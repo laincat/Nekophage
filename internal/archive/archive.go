@@ -22,15 +22,15 @@ import (
 type Backup struct {
 	Path    string
 	Content *backup.Content
-	// Plan restores what this app can apply today: sources and their data.
+	// Plan selects sources, source data, reading history, favourites and optional cookies.
 	Plan *backup.Plan
 	// warnings are problems found while reading, shown with the summary.
 	warnings []string
 }
 
-// Selection is what an import takes. Image favourites and settings are read but
-// not applied yet, so they are not in it. Cookies are off by default: they are
-// credentials, and the caller has to ask.
+// Selection chooses what Core includes in the plan. Apply reads recoverable
+// image favourites and search history directly from Content. Global settings
+// are previewed only; cookies are included only if the caller requests them.
 func Selection(includeCookies bool) backup.Selection {
 	return backup.Selection{History: true, Favorites: true, Sources: true, SourceData: true,
 		Cookies: includeCookies}
@@ -80,8 +80,7 @@ type Summary struct {
 	Path string
 	// Sources the archive carries scripts for, and how many carry data too.
 	Sources, WithData int
-	// History and favourites are applied; image favourites, settings and
-	// cookies are read only.
+	// Counts from the archive, not the number of items successfully restored.
 	History, FavoriteFolders, FavoriteItems, ImageFavorites int
 	SearchHistory, Settings                                 int
 	// KeptPages is how many pages of the image favourites can be restored.
