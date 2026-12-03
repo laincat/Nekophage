@@ -1,12 +1,10 @@
 #!/bin/sh
-# Opens the reader on a real chapter and checks that pages actually decode.
+# Checks that the reader decodes pages from a two-page loopback fixture by default.
 #
 #   NK_READ_SRC=/path/to/manhuagui.js NK_READ_QUERY=海贼王 sh scripts/reader-probe.sh
 #
-# This is the one check that needs a real site *and* a real decoder: everything
-# else about images can be answered without one — a source can return byte counts
-# that look right and still not be a picture. The tool exits non-zero when nothing
-# decoded, so the failure is not something this script has to infer.
+# Set NK_READ_SRC to try an external source instead. In either case, byte
+# counts alone are not enough: the reader must decode an image.
 #
 # A site that refuses the request is not a defect here: the tool's own message is
 # passed through so the reason stays attributable.

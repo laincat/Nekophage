@@ -59,7 +59,7 @@ NK_OFFICIAL_SRC=/path/to/official-srcs NK_PROBE_SRC=/path/to/source-with-comment
 On their own:
 
 ```sh
-sh scripts/reader-probe.sh          # needs NK_READ_SRC: a real chapter, real decode, decoded>0
+sh scripts/reader-probe.sh          # loopback chapter by default; set NK_READ_SRC for an external source. Requires decoded>0.
 sh scripts/comment-probe.sh /path/to/source.js   # a comment thread; asks the window for count/author/body
 sh scripts/favorites-probe.sh /path/to/source.js # source favourites; contents again, not a capture
 ```
