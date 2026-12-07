@@ -32,6 +32,7 @@ The desktop uses MyGo for its main window and separate WebViews for reading, sig
 | Command | Coverage |
 |---|---|
 | `sh scripts/check.sh` | Formatting, the linked Core checkout, vet, race tests and bilingual docs; `.github/workflows/ci.yml` runs the same gate on Windows and macOS for every push and PR. |
+| `sh scripts/macos-run.sh` | A real macOS run: build and launch the app, decode pages in a real WebView, time the cold and prewarmed reader, and exercise the headless Core image pipeline and profile writes; the CI `macos-run` job runs it. |
 | `go test github.com/laincat/veneracat-core/gohost/...` | Cookie partitions and writes, transport and escaping, install identity and recovery, comic contracts. |
 | `sh scripts/desktop-probes.sh` | WebView login, verification and closure, real decode, shelf persistence, playback and subtitles. |
 | `sh scripts/reader-probe.sh` and `--layout` | A loopback chapter by default, checked by decoded page count and spread coordinates. |

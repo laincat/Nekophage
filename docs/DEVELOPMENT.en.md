@@ -19,6 +19,19 @@ On macOS, build the native program with `go build -o build/Nekophage .`. The Win
 
 `go.mod` replaces Core with `build/core`; once Core has release tags it becomes a plain dependency. Linux needs GTK 3 (`libgtk-3-0`) and, for web pages, WebKitGTK 4.1 (`libwebkit2gtk-4.1-0`); Windows needs the WebView2 runtime (Windows 11 has it).
 
+### Real macOS run evidence
+
+The `macos-run` job in `.github/workflows/ci.yml` runs `sh scripts/macos-run.sh` on `macos-26`. It builds and ad-hoc signs `Nekophage.app` from this checkout with `scripts/package-macos.sh`, starts the real process and waits for `nekophage: Core ... ready`, opens the reader in a real WKWebView against loopback pages (requiring `decoded>0`), measures the cold and prewarmed reader with `scripts/reader-timing.sh`, and finally runs `go run ./cmd/runcheck` for the headless Core image pipeline (including a source's `modifyImage` rotation), the local half of resume, and writing/reopening `settings.json` and `shelf.json`.
+
+"Real" here means measured in a process on this machine: it is not a unit test, and it does not prove signing identity, display, sound or a physical Mac's desktop session. `go test ./...` still only says the tests pass. The evidence lands in `build/macos-run`; `SUMMARY.txt` and each `*.log` name the layer a fact came from.
+
+To measure it yourself:
+
+```sh
+sh scripts/reader-timing.sh   # cold and prewarmed reader, comparable on one machine
+sh scripts/macos-run.sh       # the whole macOS evidence chain, macOS only
+```
+
 ## Layout
 
 | Directory | Contents |
@@ -33,7 +46,7 @@ On macOS, build the native program with `go build -o build/Nekophage .`. The Win
 | `internal/player` | Player page, local media proxy and session lifetime |
 | `internal/browser` | The verification window |
 | `internal/ui` | The main window: sources, search, details, the reader window |
-| `cmd/*` | verification tools: window screenshots (`uicheck`), the reader (`readercheck`), sources and verification (`verifycheck`), backup import (`importcheck`) |
+| `cmd/*` | verification tools: window screenshots (`uicheck`), the reader (`readercheck`), sources and verification (`verifycheck`), backup import (`importcheck`), windowless run evidence (`runcheck`) |
 | `scripts/live-sources.sh` | one command that runs the live end-to-end test for every source script in a directory |
 
 How the real-source and manual checks are run is in [docs/STATUS.en.md](STATUS.en.md); `go run ./cmd/verifycheck --help` lists its flags.

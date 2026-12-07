@@ -149,6 +149,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer c.Close()
+	log.Printf("nekophage: Core %s ready, data %s", coreversion.String(), dataDir)
 
 	// The collection panel tells servers which client this is.
 	ui.SetUserAgent("Nekophage/" + version + " (Core " + coreversion.String() + ")")
