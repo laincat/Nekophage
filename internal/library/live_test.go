@@ -17,6 +17,7 @@ import (
 	"github.com/laincat/nekophage/internal/core"
 	"github.com/laincat/nekophage/internal/reader"
 	"github.com/laincat/nekophage/internal/shelf"
+	"github.com/laincat/nekophage/internal/sourceapi"
 	"github.com/laincat/veneracat-core/gohost/library"
 )
 
@@ -44,7 +45,7 @@ func TestLiveSource(t *testing.T) {
 
 	c, err := core.Open(core.Options{
 		DataDir:    filepath.Join(t.TempDir(), "data"),
-		AppVersion: "1.6.3",
+		AppVersion: sourceapi.Level,
 		Locale:     "zh_CN",
 	})
 	if err != nil {

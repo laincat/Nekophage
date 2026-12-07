@@ -8,7 +8,7 @@ The desktop uses MyGo for its main window and separate WebViews for reading, sig
 
 | Component | Responsibility |
 |---|---|
-| internal/core and internal/sourceapi | Assemble the shared Go host. The app and its commands share source API level `1.6.3`. |
+| internal/core and internal/sourceapi | Assemble the shared Go host. The app and its commands share source API level `1.16.0`. What is verified is exactly two sources: `jm` 1.9.4 and `copy_web_routes` 2.3.2 ran anonymously through install, search, details, chapters and a first-image decode on the fixed `vensrc` batch `rolling-a24b26e55b1d1951`. The rest of 1.16.0 is unverified, so this is not a claim of complete 1.16.0 compatibility. A source that needs an interface the host lacks still fails at the call that needs it, with its own error. |
 | Core gohost | HTTP, source-partitioned cookies, JSON data and settings, typed comic calls, source installation and records. |
 | internal/browser | Serialized desktop WebView sessions, reading cookies and verification handoff. |
 | internal/collections | One collection manager per profile session. It owns snapshots, refresh and compatibility checks. |

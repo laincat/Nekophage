@@ -8,10 +8,18 @@
 // product.
 package sourceapi
 
-// Level is the source API level. It tracks the official client's current
-// release, which is 1.6.3: sources gated on 1.6.3 (cxc, mangabz) were run end
-// to end — search, details, chapters, images — before it was raised, so the
-// claim is tested rather than assumed. A source that needs an interface this
-// client lacks still fails at the call that needs it, which is what its own
-// error says.
-const Level = "1.6.3"
+// Level is the source API level: what sources see through getAppVersion and
+// what their minAppVersion is compared with.
+//
+// It is raised to what the two sources that declared it needed, and the claim
+// is only as wide as the evidence: JM Comic (jm 1.9.4) and Copy Manga
+// (copy_web_routes 2.3.2) were installed from a fixed subscription index and run
+// end to end anonymously — search, details, chapters, first image download and
+// decode — at 1.16.0 before it was raised. Everything else 1.16.0 adds is
+// unverified, so this is not a claim of complete 1.16.0 compatibility. A source
+// that needs an interface this client lacks still fails at the call that needs
+// it, which is what its own error says.
+//
+// Earlier the same way: 1.6.3 was raised after cxc and mangabz, gated on it,
+// ran end to end.
+const Level = "1.16.0"
