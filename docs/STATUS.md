@@ -32,6 +32,7 @@ Nekophage 用 MyGo 绘制桌面主窗口，在单独的 WebView 中显示阅读�
 | 命令 | 覆盖场景 |
 |---|---|
 | `sh scripts/check.sh` | 代码格式、实际链接的 Core 检出、vet、race 与双语文档；`.github/workflows/ci.yml` 在每次 push 与 PR 时于 Windows 和 macOS 上运行同一套检查。 |
+| `sh scripts/macos-run.sh` | macOS 实跑:从源码构建并启动 app、真实 WebView 阅读器解码、冷/预建续读计时、无窗口 Core 图片管道与资料写入回读;CI 的 `macos-run` 作业执行它。 |
 | `go test github.com/laincat/veneracat-core/gohost/...` | Cookie 分区与写盘、传输与转义、源安装识别及失败恢复、漫画契约。 |
 | `sh scripts/desktop-probes.sh` | WebView 登录、验证与关闭、真实解码、读写书架、播放器与字幕。 |
 | `sh scripts/reader-probe.sh` 与 `--layout` | 默认使用回环章节。通过解码页数和双页位置验收。 |

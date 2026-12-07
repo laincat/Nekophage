@@ -41,6 +41,9 @@ func main() {
 	progressCheck := flag.Bool("progress", false, "check that the page reports its reading position")
 	servePort := flag.Int("serve", 0, "also serve one PNG on this port, for a source whose chapter points at loopback")
 	failFirst := flag.Int("fail", 0, "with -serve, answer this many requests with a server error first")
+	timing := flag.Bool("timing", false, "measure WebView creation and LoadURL-to-first-image, for the prewarmed reader")
+	prewarm := flag.Bool("prewarm", false, "with -timing: create the WebView on about:blank first, wait, then load the chapter")
+	prewarmWait := flag.Duration("prewarm-wait", 3*time.Second, "with -prewarm: how long the reader is warmed before the chapter loads")
 	retryCheck := flag.Bool("retry", false, "check that a page which failed says so and recovers when retried")
 	flag.Parse()
 	if *script == "" || *query == "" {
@@ -49,6 +52,9 @@ func main() {
 	}
 	if *failFirst > 0 && *servePort == 0 {
 		log.Fatal("-fail needs -serve: it fails requests on the loopback server")
+	}
+	if *prewarm && !*timing {
+		log.Fatal("-prewarm only means something with -timing")
 	}
 
 	// A source can hand back an image address on loopback, which is how a chapter
@@ -124,6 +130,9 @@ func main() {
 	var (
 		checkErr error
 		web      *mygo.WebView
+		// loadStart is when the chapter's URL started loading: at WebView
+		// creation for a cold open, after the prewarm wait for a warm one.
+		loadStart time.Time
 		// The page is read from a goroutine after a wait. If the app loop ends
 		// first — a window that never opened, a startup that quit early — the
 		// goroutine never runs and the tool used to print "done" anyway, which
@@ -133,6 +142,7 @@ func main() {
 	)
 	mygo.App.WhenReady(func() {
 		// A web view shows inside native UI: the window's content places it.
+		createStart := time.Now()
 		win := mygo.NewWindow(mygo.WindowOptions{Title: "reader", Width: 900, Height: 1000,
 			Content: ui.View(func() {
 				ui.DynamicOn(func() int { return readerRedraw.Get() }, func(int) {
@@ -146,8 +156,16 @@ func main() {
 				})
 
 			})})
+		// A prewarmed reader is created empty, exactly as the app starts it
+		// while the shelf is still on screen. The chapter then loads into an
+		// already-started WebView, so the time that matters to the user is the
+		// LoadURL part and not the engine startup.
+		startURL := target
+		if *prewarm {
+			startURL = "about:blank"
+		}
 		view, err := win.NewWebView(mygo.WebViewOptions{
-			URL: target, Page: mygo.PageOptions{Session: mygo.NewEphemeralSession()},
+			URL: startURL, Page: mygo.PageOptions{Session: mygo.NewEphemeralSession()},
 		})
 		if err != nil {
 			checkErr = err
@@ -155,12 +173,36 @@ func main() {
 			return
 		}
 		web = view
+		loadStart = createStart
+		if *timing {
+			log.Printf("timing: webview-create=%dms prewarm=%v", time.Since(createStart).Milliseconds(), *prewarm)
+		}
 		win.Update(func() { readerRedraw.Update(func(v int) int { return v + 1 }) })
 		go func() {
 			// The page reports its own state: a window capture shows only the
 			// native layer, not what the web engine painted, so the page is
 			// asked whether its images decoded.
-			time.Sleep(*wait)
+			if *prewarm {
+				time.Sleep(*prewarmWait)
+				loadStart = time.Now()
+				if err := view.Page().LoadURL(target); err != nil {
+					checkErr = fmt.Errorf("loading the chapter into the prewarmed reader: %w", err)
+					mygo.App.Quit()
+					return
+				}
+			}
+			if *timing {
+				// Poll instead of sleeping: the interesting number is when the
+				// first page is actually decoded, not when a fixed wait ended.
+				decoded, lastErr := waitForFirstImage(view, *wait)
+				if !decoded {
+					checkErr = fmt.Errorf("no page decoded within %v while timing (last eval error: %v)", *wait, lastErr)
+				} else {
+					log.Printf("timing: load-to-first-image=%dms", time.Since(loadStart).Milliseconds())
+				}
+			} else {
+				time.Sleep(*wait)
+			}
 			report := func(js string) any {
 				v, err := view.Page().Eval(js)
 				if err != nil {
@@ -457,6 +499,26 @@ func main() {
 		log.Fatal("the window ended before the page could be checked")
 	}
 	fmt.Println("done")
+}
+
+// waitForFirstImage waits until the reader page has a decoded picture. The
+// value read back is what the page itself reports: naturalWidth is only
+// non-zero after the web engine decoded the bytes.
+func waitForFirstImage(view *mygo.WebView, limit time.Duration) (bool, error) {
+	deadline := time.Now().Add(limit)
+	var lastErr error
+	for {
+		v, err := view.Page().Eval("Array.from(document.images).some(i => i.complete && i.naturalWidth > 0)")
+		if err != nil {
+			lastErr = err
+		} else if ok, _ := v.(bool); ok {
+			return true, nil
+		}
+		if time.Now().After(deadline) {
+			return false, lastErr
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // readerRedraw runs the window body again when the web view arrives.

@@ -38,3 +38,33 @@ jobs:
       - name: logs
         if: failure()
         run: for f in build/check-*.log; do echo "== $f"; cat "$f"; done
+
+  # Runs the desktop client on macOS, which the check matrix above cannot do:
+  # it only compiles and tests. This job builds the app bundle from this
+  # checkout, starts the real binary, opens the real reader window against
+  # loopback pages, and then runs the headless Core image, resume and storage
+  # paths. Evidence is uploaded, including which layer each fact came from.
+  macos-run:
+    name: macOS run (macos-26)
+    runs-on: macos-26
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Core checkout
+        run: sh scripts/fetch-core.sh
+      - name: Run on macOS
+        run: sh scripts/macos-run.sh
+      - name: Keep macOS run evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nekophage-macos-run
+          path: build/macos-run
+          if-no-files-found: warn
