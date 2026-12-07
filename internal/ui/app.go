@@ -343,6 +343,11 @@ type DevOptions struct {
 	favourited bool
 }
 
+// defaultComicIndex is the legacy comic index generated from the project's own
+// collection. compat/comic-index.json in VeneraCat-Sources is that file; each
+// entry points at the pinned script and states the source's own requirement.
+const defaultComicIndex = "https://raw.githubusercontent.com/laincat/VeneraCat-Sources/main/compat/comic-index.json"
+
 // New builds the app.
 // SetJSUI gives the app the source UI handler, so the window can show what a
 // source is waiting on.
@@ -353,7 +358,12 @@ func New(c *core.Core, lib *library.Library, srv *reader.Server) *App {
 		images:   newImageCache(),
 		movePick: map[string]string{}, favFolder: shelf.DefaultFolder,
 		// Both mean "no chapter asked for"; zero would open the first one.
-		resumeChapter: -1}
+		resumeChapter: -1,
+		// The manager opens on our own collection's comic index, so a first
+		// start has something to install instead of an empty box. A source
+		// whose own minAppVersion is above this client's level stays refused:
+		// the index states the requirement, it does not relax it.
+		defaultIndex: defaultComicIndex}
 	a.dev.OpenChapter = -1
 	return a
 }
