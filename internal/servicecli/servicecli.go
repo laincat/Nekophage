@@ -14,18 +14,11 @@ import (
 	"io"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/laincat/veneracat-core/service"
 
 	"github.com/laincat/nekophage/internal/services"
 )
-
-// maxFetchBytes bounds one fetch a service makes.
-const maxFetchBytes = 4 << 20
-
-// requestTimeout bounds one request a service makes.
-const requestTimeout = 20 * time.Second
 
 // RunCommand runs one service action and writes its result to out.
 func RunCommand(ctx context.Context, action string, args []string, dataDir string, out io.Writer, userAgent string) error {
