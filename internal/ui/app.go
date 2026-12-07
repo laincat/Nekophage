@@ -145,6 +145,7 @@ type App struct {
 	md markdown.Options
 
 	// reader window
+	readerMu        sync.Mutex
 	readerWin       *mygo.Window
 	readerView      *mygo.WebView
 	readerTitle     string
@@ -221,12 +222,11 @@ type App struct {
 	// shelf editing: which folder to keep into, the name being typed for a
 	// new folder, the folder being renamed and its new name, and the folder
 	// each row's move control shows.
-	favFolder     string
-	folderNew     string
-	renaming      string
-	renameTo      string
-	movePick      map[string]string
-	openedChapter bool
+	favFolder string
+	folderNew string
+	renaming  string
+	renameTo  string
+	movePick  map[string]string
 	// dev is what the tools that check the interface ask for; the app leaves
 	// it empty.
 	dev DevOptions
@@ -411,6 +411,11 @@ func (a *App) Run() error {
 		}
 		if a.dev.Shelf {
 			a.setMode(2)
+		}
+		if a.shelf != nil {
+			if rows := a.shelf.History(1); len(rows) > 0 {
+				go a.prewarmReader()
+			}
 		}
 		if a.dev.SearchAll {
 			a.mu.Lock()
@@ -1092,21 +1097,45 @@ func (a *App) openReader(index int) {
 	a.readerSource = key
 	a.readerTitle = title
 	a.mu.Unlock()
-	if a.readerWin == nil {
-		a.readerWin = mygo.NewWindow(mygo.WindowOptions{
-			Title: "阅读", Width: 820, Height: 900, Content: ui.View(rerender(a.readerView_)),
-		})
-		view, err := a.readerWin.NewWebView(mygo.WebViewOptions{
-			URL: "about:blank", Page: mygo.PageOptions{Session: a.dev.WebSession},
-		})
-		if err != nil {
-			a.readerWin.SetTitle("阅读(无法打开阅读视图)")
-			return
-		}
-		a.readerView = view
-		a.readerWin.Show()
+	win, err := a.ensureReader()
+	if err != nil {
+		win.SetTitle("阅读(无法打开阅读视图)")
+		win.Show()
+		return
 	}
+	win.Show()
 	a.loadChapter(key)
+}
+
+// ensureReader creates the reader window and its web view once. A caller may
+// run it before the reader is needed, so the first chapter does not wait for
+// the WebView to start.
+func (a *App) ensureReader() (*mygo.Window, error) {
+	a.readerMu.Lock()
+	defer a.readerMu.Unlock()
+	if a.readerWin != nil {
+		return a.readerWin, nil
+	}
+	win := mygo.NewWindow(mygo.WindowOptions{
+		Title: "阅读", Width: 820, Height: 900, Hidden: true, Content: ui.View(a.readerView_),
+	})
+	view, err := win.NewWebView(mygo.WebViewOptions{
+		URL: "about:blank", Page: mygo.PageOptions{Session: a.dev.WebSession},
+	})
+	a.readerWin, a.readerView = win, view
+	if err != nil {
+		return win, err
+	}
+	return win, nil
+}
+
+// prewarmReader starts the reader's WebView while the shelf is on screen.
+// WebView startup is the largest part of the first chapter opening; doing it
+// early moves that cost off the click.
+func (a *App) prewarmReader() {
+	if _, err := a.ensureReader(); err != nil {
+		log.Printf("nekophage: prewarming the reader: %v", err)
+	}
 }
 
 // loadChapter points the reader at the chapter it should show.

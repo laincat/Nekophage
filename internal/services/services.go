@@ -32,6 +32,16 @@ import (
 // MaxPackageZipBytes bounds a local `.zip` service package read from disk.
 const MaxPackageZipBytes = 16 << 20
 
+// Unified collection identifiers for the official service packages.
+const (
+	// ServiceIDTrakt is the unified collection identifier for the Trakt service package.
+	ServiceIDTrakt = "service.trakt"
+	// ServiceIDTMDB is the unified collection identifier for the TMDB service package.
+	ServiceIDTMDB = "service.tmdb"
+	// ServiceIDBangumi is the unified collection identifier for the Bangumi service package.
+	ServiceIDBangumi = "service.bangumi"
+)
+
 var (
 	// ErrPermissionDenied reports that one or more requested/required permissions
 	// were not granted by the host or not declared by the service manifest.
