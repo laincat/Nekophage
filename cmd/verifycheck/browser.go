@@ -71,7 +71,7 @@ func browserProbe(args []string) {
 		mygo.App.WhenReady(func() {
 			go func() {
 				win := mygo.NewWindow(mygo.WindowOptions{Title: "inspect", Width: 520, Height: 780,
-					Content: ui.View(func(c *ui.Context) { ui.Text(c, "inspect") })})
+					Content: ui.View(func() { ui.Text("inspect") })})
 				view, err := win.NewWebView(mygo.WebViewOptions{URL: *live})
 				if err != nil {
 					report <- "FAIL open: " + err.Error()

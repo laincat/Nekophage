@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/magpie"
 )
@@ -51,7 +52,7 @@ type aiState struct {
 func (a *App) openAI() {
 	if a.aiWin == nil || a.aiWin.IsDestroyed() {
 		a.aiWin = mygo.NewWindow(mygo.WindowOptions{
-			Title: "AI · 本机 Magpie", Width: 760, Height: 720, Content: ui.View(a.aiView),
+			Title: "AI · 本机 Magpie", Width: 760, Height: 720, Content: ui.View(rerender(a.aiView)),
 		})
 		a.mu.Lock()
 		a.ai.lifetime, a.ai.stopLifetime = context.WithCancel(context.Background())
@@ -111,7 +112,7 @@ func (a *App) loadAISettings() {
 	if err != nil {
 		a.ai.errText = err.Error()
 		a.mu.Unlock()
-		a.aiWin.Update(func() {})
+		a.aiWin.Update(bump)
 		return
 	}
 	settings := session.Settings()
@@ -123,7 +124,7 @@ func (a *App) loadAISettings() {
 		a.ai.tierModels[i] = settings.Tiers[string(task)]
 	}
 	a.mu.Unlock()
-	a.aiWin.Update(func() {})
+	a.aiWin.Update(bump)
 }
 
 func (a *App) aiSettingsPath() string {
@@ -131,83 +132,107 @@ func (a *App) aiSettingsPath() string {
 }
 
 // aiView draws the window.
-func (a *App) aiView(c *ui.Context) {
-	t := c.Theme()
+func (a *App) aiView() {
 	a.mu.Lock()
 	state := a.ai
 	a.mu.Unlock()
 
-	ui.Column(c).Fill().Children(func() {
-		ui.Column(c).Padding(16).Gap(8).Children(func() {
-			ui.Text(c, "连接本机 Magpie").FontSize(16).Bold()
-			ui.Text(c, "Nekophage 只负责连接:插件、供应商账号、登录刷新与路由都在 Magpie 里。先启动 Magpie,再点下面的按钮。").FontSize(12).TextColor(t.TextMuted)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {
+			ui.Text("连接本机 Magpie").Style(s.FontSize(16), s.FontWeight(s.Bold))
+			ui.Text("Nekophage 只负责连接:插件、供应商账号、登录刷新与路由都在 Magpie 里。先启动 Magpie,再点下面的按钮。").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &a.ai.addr).Placeholder("127.0.0.1:3425").Width(240)
-				if ui.Button(c, "测试连接").Disabled(state.busy != "").Clicked() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				addrSig := strSignal("ai-addr", func() string { return a.ai.addr })
+				ui.TextInput(addrSig).OnChange(func() {
+					a.ai.addr = addrSig.Get()
+				}).Placeholder("127.0.0.1:3425").Style(s.Width(240))
+				ui.Button("测试连接").Disabled(state.busy != "").OnClick(func() {
+					defer bump()
 					a.aiSaveAndTest()
-				}
-				if ui.Button(c, "读取模型").Disabled(state.busy != "" || state.session == nil).Clicked() {
+				})
+				ui.Button("读取模型").Disabled(state.busy != "" || state.session == nil).OnClick(func() {
+					defer bump()
 					a.aiLoadModels()
-				}
-				if ui.Button(c, "取消").Disabled(!state.running).Clicked() {
+				})
+				ui.Button("取消").Disabled(!state.running).OnClick(func() {
+					defer bump()
 					a.aiStop()
-				}
+				})
 			})
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if state.busy != "" {
-				ui.Text(c, state.busy).FontSize(12).TextColor(t.TextMuted)
+				ui.Text(state.busy).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if state.errText != "" {
-				ui.Text(c, state.errText).FontSize(12).TextColor(ui.RGB(224, 49, 49)).Selectable()
+				ui.Text(state.errText).Style(s.FontSize(12), s.TextColor(s.RGB(224, 49, 49))).Selectable()
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if state.notice != "" {
-				ui.Text(c, state.notice).FontSize(12).TextColor(t.TextMuted)
+				ui.Text(state.notice).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			}
 		})
 
-		ui.Divider(c)
+		ui.Divider()
 
-		ui.Column(c).Padding(16).Gap(8).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "这次按").FontSize(12).TextColor(t.TextMuted)
-				if ui.Segmented(c, &a.ai.tier, "简单", "普通", "复杂").Width(180).Changed() {
-					a.aiWin.Update(func() {})
-				}
-				ui.Text(c, tierNote(state)).FontSize(12).TextColor(t.TextMuted)
+		ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text("这次按").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				tierSig := intSignal("ai-tier", func() int { return a.ai.tier })
+				ui.Segmented(tierSig, "简单", "普通", "复杂").Style(s.Width(180)).OnChange(func() {
+					a.ai.tier = tierSig.Get()
+					bump()
+				})
+				ui.Text(tierNote(state)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			})
 			// Each tier names a model or routing group. An empty one falls back
 			// to the single model below, then to Magpie's own default route.
 			for i, task := range magpie.Tasks {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tierLabel(task)).FontSize(12).TextColor(t.TextMuted).Width(48)
-					ui.TextInput(c, &a.ai.tierModels[i]).Placeholder("这个档位用哪个模型或组").Grow(1)
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(tierLabel(task)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(48))
+					tierModelSig := strSignal("ai-tier-model-"+itoa(i), func() string { return a.ai.tierModels[i] })
+					ui.TextInput(tierModelSig).OnChange(func() {
+						a.ai.tierModels[i] = tierModelSig.Get()
+					}).Placeholder("这个档位用哪个模型或组").Style(s.Grow(1))
 				})
 			}
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "默认模型").FontSize(12).TextColor(t.TextMuted).Width(48)
-				ui.TextInput(c, &a.ai.model).Placeholder("档位没填时用这个,再没有就交给 Magpie").Grow(1)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text("默认模型").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(48))
+				modelSig := strSignal("ai-model", func() string { return a.ai.model })
+				ui.TextInput(modelSig).OnChange(func() {
+					a.ai.model = modelSig.Get()
+				}).Placeholder("档位没填时用这个,再没有就交给 Magpie").Style(s.Grow(1))
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(state.models) > 0 {
-				ui.Text(c, "目录中有 "+itoa(len(state.models))+" 个模型或路由组:"+modelPreview(state.models)).FontSize(12).TextColor(t.TextMuted)
+				ui.Text("目录中有 "+itoa(len(state.models))+" 个模型或路由组:"+modelPreview(state.models)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			}
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &a.ai.prompt).Placeholder("要 Magpie 做什么").Grow(1)
-				if ui.PrimaryButton(c, "发送").Disabled(state.running || strings.TrimSpace(state.prompt) == "").Clicked() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				promptSig := strSignal("ai-prompt", func() string { return a.ai.prompt })
+				ui.TextInput(promptSig).OnChange(func() {
+					a.ai.prompt = promptSig.Get()
+				}).Placeholder("要 Magpie 做什么").Style(s.Grow(1))
+				ui.PrimaryButton("发送").Disabled(func() bool {
+					return state.running || strings.TrimSpace(promptSig.Get()) == ""
+				}).OnClick(func() {
+					defer bump()
 					a.aiSend()
-				}
+				})
 			})
 		})
 
-		ui.Divider(c)
+		ui.Divider()
 
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			ui.Scroll(c).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			ui.ScrollView().Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if state.answer == "" {
-					ui.Text(c, "回答会显示在这里。").FontSize(12).TextColor(t.TextMuted)
+					ui.Text("回答会显示在这里。").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 					return
 				}
-				ui.Text(c, state.answer).Selectable()
+				ui.Text(state.answer).Selectable()
 			})
 		})
 	})
@@ -297,7 +322,7 @@ func (a *App) aiSaveAndTest() {
 	model := strings.TrimSpace(a.ai.model)
 	a.ai.busy, a.ai.errText, a.ai.notice = "正在连接…", "", ""
 	a.mu.Unlock()
-	a.aiWin.Update(func() {})
+	a.aiWin.Update(bump)
 
 	go func() {
 		if session == nil {
@@ -329,7 +354,7 @@ func (a *App) aiSaveAndTest() {
 		a.mu.Lock()
 		a.ai.busy, a.ai.notice, a.ai.errText = "", message, ""
 		a.mu.Unlock()
-		a.aiWin.Update(func() {})
+		a.aiWin.Update(bump)
 		a.aiLoadModels()
 	}()
 }
@@ -340,7 +365,7 @@ func (a *App) aiLoadModels() {
 	session := a.ai.session
 	a.ai.busy = "正在读取模型目录…"
 	a.mu.Unlock()
-	a.aiWin.Update(func() {})
+	a.aiWin.Update(bump)
 
 	go func() {
 		if session == nil {
@@ -358,7 +383,7 @@ func (a *App) aiLoadModels() {
 		a.ai.models = models
 		a.ai.busy, a.ai.errText = "", ""
 		a.mu.Unlock()
-		a.aiWin.Update(func() {})
+		a.aiWin.Update(bump)
 	}()
 }
 
@@ -372,7 +397,7 @@ func (a *App) aiFinish(note string, err error) {
 		a.ai.errText = ""
 	}
 	a.mu.Unlock()
-	a.aiWin.Update(func() {})
+	a.aiWin.Update(bump)
 }
 
 // aiSend streams one answer into the window.
@@ -396,7 +421,7 @@ func (a *App) aiSend() {
 	a.ai.answer, a.ai.errText = "", ""
 	a.ai.prompt = ""
 	a.mu.Unlock()
-	a.aiWin.Update(func() {})
+	a.aiWin.Update(bump)
 
 	go func() {
 		defer func() {
@@ -404,7 +429,7 @@ func (a *App) aiSend() {
 			a.mu.Lock()
 			a.ai.running, a.ai.cancel = false, nil
 			a.mu.Unlock()
-			a.aiWin.Update(func() {})
+			a.aiWin.Update(bump)
 		}()
 		events, err := session.Ask(ctx, task, []magpie.Message{{Role: "user", Content: prompt}})
 		if err != nil {
@@ -425,7 +450,7 @@ func (a *App) aiSend() {
 				}
 				a.mu.Unlock()
 				if due {
-					a.aiWin.Update(func() {})
+					a.aiWin.Update(bump)
 				}
 			case magpie.EventError:
 				a.mu.Lock()

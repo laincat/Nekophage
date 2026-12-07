@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/adapt"
 	"github.com/laincat/nekophage/internal/core"
@@ -70,9 +71,10 @@ func (a *App) initNovelPanel(shelfErr error) {
 
 func (a *App) updateNovel(fn func()) {
 	a.win.Update(func() {
+		defer bump()
 		fn()
 		if a.novelWin != nil {
-			a.novelWin.Invalidate()
+			a.novelWin.Update(bump)
 		}
 	})
 }
@@ -110,7 +112,7 @@ func (a *App) refreshNovelSources() {
 		}
 	}
 	a.novels.setSources(sources)
-	a.novelWin.Invalidate()
+	a.novelWin.Update(bump)
 }
 
 func (p *novelPanel) setSources(sources []plugin.Record) {
@@ -278,39 +280,48 @@ func (p *novelPanel) save(write func() error) {
 	})
 }
 
-func (p *novelPanel) view(c *ui.Context) {
-	ui.Column(c).Fill().Padding(16).Gap(8).Children(func() {
+func (p *novelPanel) view() {
+	ui.DynamicOn(func() int { return redraw.Get() }, func(int) { p.viewBody() })
+}
+
+func (p *novelPanel) viewBody() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if p.err != nil {
-			ui.Text(c, p.err.Error()).TextColor(c.Theme().Danger).Selectable()
+			ui.Text(p.err.Error()).Style(s.TextColor(s.Palette.Danger)).Selectable()
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if p.shelfErr != nil {
-			ui.Text(c, "小说书架："+p.shelfErr.Error()).TextColor(c.Theme().Danger).Selectable()
+			ui.Text("小说书架：" + p.shelfErr.Error()).Style(s.TextColor(s.Palette.Danger)).Selectable()
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if p.busy || p.saving {
-			ui.Spinner(c)
+			ui.Spinner()
 		}
 		switch p.screen {
 		case novelCatalog:
-			p.catalogView(c)
+			p.catalogView()
 		case novelBooks:
-			p.booksView(c)
+			p.booksView()
 		case novelDetails:
-			p.detailView(c)
+			p.detailView()
 		case novelReading:
-			p.readerView(c)
+			p.readerView()
 		case novelAdapt:
-			p.adaptView(c)
+			p.adaptView()
 		}
 	})
 }
 
-func (p *novelPanel) catalogView(c *ui.Context) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "小说书架").Clicked() {
+func (p *novelPanel) catalogView() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Button("小说书架").OnClick(func() {
+			defer bump()
 			p.backTo(novelBooks)
-		}
+		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(p.sources) == 0 {
-			ui.Text(c, "请在源管理安装并启用小说源。")
+			ui.Text("请在源管理安装并启用小说源。")
 			return
 		}
 		labels := make([]string, len(p.sources))
@@ -321,140 +332,185 @@ func (p *novelPanel) catalogView(c *ui.Context) {
 				selected = labels[i]
 			}
 		}
-		if ui.Select(c, &selected, labels).Width(205).Label("小说源").Changed() {
-			if index := indexOfOption(labels, selected); index >= 0 {
+		selectedSig := strSignal("novel-source", func() string { return selected })
+		keepSignal(selectedSig, func() string { return selected })
+		ui.Select(selectedSig, labels).Style(s.Width(205)).Label("小说源").OnChange(func() {
+			if index := indexOfOption(labels, selectedSig.Get()); index >= 0 {
 				p.key, p.query, p.catalog = p.sources[index].Key, "", nil
 				p.loadCatalog("", 1)
+				bump()
 			}
-		}
-		if ui.SearchField(c, &p.query).Grow(1).Submitted() {
+		})
+		querySig := strSignal("novel-query", func() string { return p.query })
+		ui.SearchField(querySig).OnChange(func() {
+			p.query = querySig.Get()
+		}).OnSubmit(func() {
+			defer bump()
 			p.loadCatalog(p.query, 1)
-		}
-		if ui.Button(c, "搜索").Clicked() {
+		}).Style(s.Grow(1))
+
+		ui.Button("搜索").OnClick(func() {
+			defer bump()
 			p.loadCatalog(p.query, 1)
-		}
-		if ui.Button(c, "热门").Clicked() {
+		})
+		// TODO(mygo 1.0): this handler changes p.query, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		ui.Button("热门").OnClick(func() {
+			defer bump()
 			p.query = ""
 			p.loadCatalog("", 1)
-		}
+		})
 	})
 	if p.catalog == nil {
 		return
 	}
 	page := p.catalog
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "上一页").Disabled(p.busy || p.catalogPage <= 1).Clicked() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Button("上一页").Disabled(p.busy || p.catalogPage <= 1).OnClick(func() {
+			defer bump()
 			p.loadCatalog(p.searched, p.catalogPage-1)
-		}
-		ui.Textf(c, "第 %d 页", p.catalogPage)
-		if ui.Button(c, "下一页").Disabled(p.busy || p.catalogPage >= page.MaxPage).Clicked() {
+		})
+		ui.Textf("第 %d 页", p.catalogPage)
+		ui.Button("下一页").Disabled(p.busy || p.catalogPage >= page.MaxPage).OnClick(func() {
+			defer bump()
 			p.loadCatalog(p.searched, p.catalogPage+1)
-		}
+		})
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(page.Items) == 0 {
-		ui.Text(c, "没有找到小说。")
+		ui.Text("没有找到小说。")
 		return
 	}
-	ui.List(c, nil, len(page.Items), func(i int) {
+	rows := make([]int, len(page.Items))
+	for i := range page.Items {
+		rows[i] = i
+	}
+	ui.List(rows, func(i int) int { return i }, func(i int, r ui.ListRow) {
 		item := page.Items[i]
-		if ui.Button(c, novelTitle(item.Title, item.Author)).Key(i).Disabled(p.busy).Clicked() {
+		ui.Button(novelTitle(item.Title, item.Author)).Key(i).Disabled(p.busy).OnClick(func() {
+			defer bump()
 			p.openBook(shelf.Novel{Source: p.key, ID: item.ID, Title: item.Title, Author: item.Author})
-		}
-	}).Grow(1)
+		})
+	}).Style(s.Grow(1))
 }
 
-func (p *novelPanel) booksView(c *ui.Context) {
-	if ui.Button(c, "返回浏览").Clicked() {
+func (p *novelPanel) booksView() {
+	ui.Button("返回浏览").OnClick(func() {
+		defer bump()
 		p.backTo(novelCatalog)
-	}
+	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(p.entries) == 0 {
-		ui.Text(c, "添加到书架的小说和阅读进度会显示在这里。")
+		ui.Text("添加到书架的小说和阅读进度会显示在这里。")
 		return
 	}
-	ui.List(c, nil, len(p.entries), func(i int) {
+	rows := make([]int, len(p.entries))
+	for i := range p.entries {
+		rows[i] = i
+	}
+	ui.List(rows, func(i int) int { return i }, func(i int, r ui.ListRow) {
 		entry := p.entries[i]
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			available := p.hasSource(entry.Source)
-			if ui.Button(c, novelTitle(entry.Title, entry.Author)).Key(i).Disabled(!available || p.busy).Clicked() {
+			ui.Button(novelTitle(entry.Title, entry.Author)).Key(i).Disabled(!available || p.busy).OnClick(func() {
+				defer bump()
 				p.openBook(entry.Novel)
-			}
+			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if entry.Kept {
-				ui.Text(c, "已收藏")
+				ui.Text("已收藏")
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !available {
-				ui.Text(c, "源未启用")
+				ui.Text("源未启用")
 			}
 		})
-	}).Grow(1)
+	}).Style(s.Grow(1))
 }
 
-func (p *novelPanel) detailView(c *ui.Context) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "返回").Clicked() {
+func (p *novelPanel) detailView() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Button("返回").OnClick(func() {
+			defer bump()
 			p.backTo(p.detailFrom)
-			return
-		}
+			bump()
+		})
 		saved := p.savedBook()
 		label := "加入书架"
 		if saved.Kept {
 			label = "取消收藏"
 		}
-		if ui.Button(c, label).Disabled(p.shelf == nil || p.saving || p.busy).Clicked() {
+		ui.Button(label).Disabled(p.shelf == nil || p.saving || p.busy).OnClick(func() {
+			defer bump()
 			p.keepBook(!saved.Kept)
-		}
+		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if index := slices.IndexFunc(p.detail.Chapters, func(ch core.NovelChapter) bool { return ch.ID == saved.ChapterID }); index >= 0 {
-			if ui.PrimaryButton(c, "继续阅读").Disabled(p.busy || p.saving).Clicked() {
+			ui.PrimaryButton("继续阅读").Disabled(p.busy || p.saving).OnClick(func() {
+				defer bump()
 				p.openChapter(index)
-			}
+			})
 		}
 	})
 	if p.detail == nil { // The back button can clear it in this frame.
 		return
 	}
-	ui.Text(c, novelTitle(p.book.Title, p.book.Author)).FontSize(18).Bold()
+	ui.Text(novelTitle(p.book.Title, p.book.Author)).Style(s.FontSize(18), s.FontWeight(s.Bold))
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if p.detail.Summary != "" {
-		ui.Scroll(c).MaxHeight(110).Children(func() { ui.Text(c, p.detail.Summary).Selectable() })
+		ui.ScrollView().Style(s.MaxHeight(110)).Children(func() { ui.Text(p.detail.Summary).Selectable() })
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(p.detail.Chapters) == 0 {
-		ui.Text(c, "这个来源没有提供章节。")
+		ui.Text("这个来源没有提供章节。")
 		return
 	}
-	ui.List(c, nil, len(p.detail.Chapters), func(i int) {
-		if ui.Button(c, chapterTitle(p.detail.Chapters[i], i)).Key(i).Disabled(p.saving).Clicked() {
+	rows := make([]int, len(p.detail.Chapters))
+	for i := range p.detail.Chapters {
+		rows[i] = i
+	}
+	ui.List(rows, func(i int) int { return i }, func(i int, r ui.ListRow) {
+		ui.Button(chapterTitle(p.detail.Chapters[i], i)).Key(i).Disabled(p.saving).OnClick(func() {
+			defer bump()
 			p.openChapter(i)
-		}
-	}).Grow(1)
+		})
+	}).Style(s.Grow(1))
 }
 
-func (p *novelPanel) readerView(c *ui.Context) {
+func (p *novelPanel) readerView() {
 	chapter, page := p.chapter, p.page
 	detail, pages := p.detail, p.pages
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "目录").Clicked() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Button("目录").OnClick(func() {
+			defer bump()
 			p.backTo(novelDetails)
-		}
-		if ui.Button(c, "上一章").Disabled(p.saving || chapter == 0).Clicked() {
+		})
+		ui.Button("上一章").Disabled(p.saving || chapter == 0).OnClick(func() {
+			defer bump()
 			p.openChapter(chapter - 1)
-		}
-		ui.Text(c, chapterTitle(detail.Chapters[chapter], chapter)).SingleLine().Grow(1)
-		if ui.Button(c, "下一章").Disabled(p.saving || chapter+1 >= len(detail.Chapters)).Clicked() {
+		})
+		ui.Text(chapterTitle(detail.Chapters[chapter], chapter)).Style(s.SingleLine(true), s.Grow(1))
+		ui.Button("下一章").Disabled(p.saving || chapter+1 >= len(detail.Chapters)).OnClick(func() {
+			defer bump()
 			p.openChapter(chapter + 1)
-		}
-		if ui.Button(c, "改编为静态漫画").Disabled(p.busy || p.saving || p.chapterContent.HTML == "").Clicked() {
+		})
+		ui.Button("改编为静态漫画").Disabled(p.busy || p.saving || p.chapterContent.HTML == "").OnClick(func() {
+			defer bump()
 			p.openAdapt()
-		}
+		})
 	})
-	ui.Scroll(c).Key(fmt.Sprintf("chapter:%d/page:%d", chapter, page)).Grow(1).Children(func() {
-		ui.Text(c, pages[page]).FontSize(18).Selectable()
+	ui.ScrollView().Key(fmt.Sprintf("chapter:%d/page:%d", chapter, page)).Style(s.Grow(1)).Children(func() {
+		ui.Text(pages[page]).Style(s.FontSize(18)).Selectable()
 	})
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "上一页").Disabled(p.busy || p.saving || page == 0).Clicked() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Button("上一页").Disabled(p.busy || p.saving || page == 0).OnClick(func() {
+			defer bump()
 			p.readPage(page - 1)
-		}
-		ui.Textf(c, "%d / %d", page+1, len(pages))
-		if ui.Button(c, "下一页").Disabled(p.busy || p.saving || page+1 >= len(pages)).Clicked() {
+		})
+		ui.Textf("%d / %d", page+1, len(pages))
+		ui.Button("下一页").Disabled(p.busy || p.saving || page+1 >= len(pages)).OnClick(func() {
+			defer bump()
 			p.readPage(page + 1)
-		}
+		})
 	})
 }
 

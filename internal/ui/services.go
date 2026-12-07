@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/laincat/veneracat-core/service"
@@ -91,59 +92,74 @@ func (a *App) refreshServices() {
 
 // servicesSection draws the service plugins: what is installed, where to
 // install another one, and the account values of the selected one.
-func (a *App) servicesSection(c *ui.Context, t *ui.Theme) {
+func (a *App) servicesSection(t *ui.Theme) {
 	p := &a.svc
-	ui.Divider(c)
-	ui.Row(c).Padding(8, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, "服务插件 %d 个", len(p.rows)).FontSize(13).Bold().Grow(1)
-		if ui.Button(c, "安装服务包…").Disabled(p.busy != "").Key("service-install").Clicked() {
+	ui.Divider()
+	ui.Row().Style(s.Padding(8, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Textf("服务插件 %d 个", len(p.rows)).Style(s.FontSize(13), s.FontWeight(s.Bold), s.Grow(1))
+		ui.Button("安装服务包…").Disabled(p.busy != "").Key("service-install").OnClick(func() {
+			defer bump()
 			a.installServiceFile()
-		}
+		})
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if p.errText != "" {
-		ui.Text(c, p.errText).Padding(0, 16).TextColor(ui.RGB(224, 49, 49)).FontSize(12).Selectable()
+		ui.Text(p.errText).Style(s.Padding(0, 16), s.TextColor(s.RGB(224, 49, 49)), s.FontSize(12)).Selectable()
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if p.notice != "" {
-		ui.Text(c, p.notice).Padding(0, 16).TextColor(t.TextMuted).FontSize(12).Selectable()
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(p.notice).Style(s.Padding(0, 16), s.TextColor(t.TextMuted), s.FontSize(12)).Selectable()
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if p.busy != "" {
-		ui.Row(c).Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, p.busy).FontSize(12).TextColor(t.TextMuted)
+		ui.Row().Style(s.Padding(0, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Spinner()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(p.busy).Style(s.FontSize(12), s.TextColor(t.TextMuted))
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(p.rows) == 0 {
-		ui.Text(c, "还没有安装服务。服务包是带 service.json 的 zip。").Padding(6, 16).TextColor(t.TextMuted).FontSize(12)
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("还没有安装服务。服务包是带 service.json 的 zip。").Style(s.Padding(6, 16), s.TextColor(t.TextMuted), s.FontSize(12))
 		return
 	}
 	for _, rec := range p.rows {
-		a.serviceRow(c, t, rec)
-		a.serviceMethods(c, t, rec)
+		a.serviceRow(t, rec)
+		a.serviceMethods(t, rec)
 	}
-	a.serviceAccountEditor(c, t)
+	a.serviceAccountEditor(t)
 }
 
 // serviceRow shows one installed service.
-func (a *App) serviceRow(c *ui.Context, t *ui.Theme, rec services.Record) {
+func (a *App) serviceRow(t *ui.Theme, rec services.Record) {
 	line := serviceLine(rec)
 	id := rec.ID
-	ui.Row(c).Padding(6, 16).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, rec.Name).SingleLine()
-			ui.Text(c, line).FontSize(11).TextColor(t.TextMuted).SingleLine()
-		}).Grow(1)
-		if ui.Button(c, "方法").Key("service-methods:" + id).Clicked() {
+	ui.Row().Style(s.Padding(6, 16), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+			ui.Text(rec.Name).Style(s.SingleLine(true))
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(line).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
+		})
+		ui.Button("方法").Key("service-methods:" + id).OnClick(func() {
+			defer bump()
 			a.loadServiceMethods(id)
-		}
-		if ui.Button(c, "账号").Key("service-accounts:" + id).Clicked() {
+		})
+		// TODO(mygo 1.0): this handler changes a.svc.selected, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		ui.Button("账号").Key("service-accounts:" + id).OnClick(func() {
+			defer bump()
 			a.mu.Lock()
 			a.svc.selected = id
 			a.mu.Unlock()
-		}
+		})
 		if a.svc.removing == id {
-			ui.Spinner(c)
-		} else if ui.Button(c, "移除").Key("service-remove:" + id).Clicked() {
-			a.removeService(id)
+			ui.Spinner()
+		} else {
+			ui.Button("移除").Key("service-remove:" + id).OnClick(func() {
+				defer bump()
+				a.removeService(id)
+			})
 		}
 	})
 }
@@ -171,54 +187,67 @@ func serviceLine(rec services.Record) string {
 }
 
 // serviceMethods shows what a service said it offers, once it was asked.
-func (a *App) serviceMethods(c *ui.Context, t *ui.Theme, rec services.Record) {
+func (a *App) serviceMethods(t *ui.Theme, rec services.Record) {
 	p := &a.svc
 	methods, asked := p.methods[rec.ID]
 	if !asked {
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(methods) == 0 {
-		ui.Text(c, "该服务没有提供可运行的方法。").Padding(0, 32, 6, 16).FontSize(11).TextColor(t.TextMuted)
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("该服务没有提供可运行的方法。").Style(s.Padding(0, 32, 6, 16), s.FontSize(11), s.TextColor(t.TextMuted))
 		return
 	}
-	ui.Row(c).Padding(0, 32, 6, 16).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Padding(0, 32, 6, 16), s.Gap(6), s.Align(s.Center)).Children(func() {
 		// No Key here: MyGo initialises an input's state at construction, so a
 		// key set afterwards panics. The binding pointer identifies it.
-		ui.TextInput(c, &p.payload).Placeholder("参数 JSON（可空）").Width(220)
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep p.payload in a *ui.Signal and pass it
+		inputSig1 := strSignal("field:p.payload", func() string { return p.payload })
+		ui.TextInput(inputSig1).OnChange(func() { p.payload = inputSig1.Get() }).Placeholder("参数 JSON（可空）").Style(s.Width(220))
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, method := range methods {
 			key := rec.ID + "/" + method.Name
 			if p.running == key {
-				ui.Spinner(c)
+				ui.Spinner()
 				continue
 			}
 			method := method
-			if ui.Button(c, methodLabel(method)).Key("service-run:" + key).Clicked() {
+			ui.Button(methodLabel(method)).Key("service-run:" + key).OnClick(func() {
+				defer bump()
 				a.runServiceMethod(rec.ID, method.Name)
-			}
+			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if p.running != "" {
-			if ui.Button(c, "取消").Key("service-cancel").Clicked() {
+			ui.Button("取消").Key("service-cancel").OnClick(func() {
+				defer bump()
 				if p.cancel != nil {
 					p.cancel()
 				}
-			}
+			})
 		}
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if result := p.result[rec.ID]; result != "" {
 		full := p.resultFull[rec.ID]
-		ui.Row(c).Padding(0, 32, 6, 16).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Padding(0, 32, 6, 16), s.Gap(6), s.Align(s.Center)).Children(func() {
 			if full || len(shortResult(result)) < len(result) {
-				if ui.Button(c, map[bool]string{true: "收起", false: "展开"}[full]).Key("service-result:" + rec.ID).Clicked() {
+				// TODO(mygo 1.0): this handler changes p.resultFull, p.resultFull[rec.ID], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				ui.Button(map[bool]string{true: "收起", false: "展开"}[full]).Key("service-result:" + rec.ID).OnClick(func() {
+					defer bump()
 					if p.resultFull == nil {
 						p.resultFull = map[string]bool{}
 					}
 					p.resultFull[rec.ID] = !full
-				}
+				})
 			}
 			if full {
-				ui.Text(c, result).FontSize(11).TextColor(t.TextMuted).Selectable().Grow(1)
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(result).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.Grow(1)).Selectable()
 			} else {
-				ui.Text(c, shortResult(result)).FontSize(11).TextColor(t.TextMuted).SingleLine().Grow(1)
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(shortResult(result)).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true), s.Grow(1))
 			}
 		})
 	}
@@ -307,6 +336,7 @@ func (a *App) loadServiceMethods(id string) {
 			methods, err = sup.Describe(ctx, id)
 		}
 		a.manageWin.Update(func() {
+			defer bump()
 			a.svc.busy = ""
 			if a.svc.methods == nil {
 				a.svc.methods = map[string][]service.Method{}
@@ -350,6 +380,7 @@ func (a *App) runServiceMethod(id, method string) {
 			out, err = sup.Call(ctx, id, method, payload)
 		}
 		a.manageWin.Update(func() {
+			defer bump()
 			a.svc.running = ""
 			a.svc.cancel = nil
 			if a.svc.result == nil {
@@ -367,7 +398,7 @@ func (a *App) runServiceMethod(id, method string) {
 
 // serviceAccountEditor edits one account key of the selected service. Values
 // are write-only here: the list shows which keys exist, never what they hold.
-func (a *App) serviceAccountEditor(c *ui.Context, t *ui.Theme) {
+func (a *App) serviceAccountEditor(t *ui.Theme) {
 	p := &a.svc
 	ids := make([]string, 0, len(p.rows))
 	for _, rec := range p.rows {
@@ -376,25 +407,39 @@ func (a *App) serviceAccountEditor(c *ui.Context, t *ui.Theme) {
 	if p.selected == "" {
 		p.selected = ids[0]
 	}
-	ui.Row(c).Padding(8, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Select(c, &p.selected, ids).Width(180).Label("服务").Disabled(p.busy != "").Changed()
+	ui.Row().Style(s.Padding(8, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+		selectedSig := strSignal("service-selected", func() string { return p.selected })
+		keepSignal(selectedSig, func() string { return p.selected })
+		ui.Select(selectedSig, ids).Style(s.Width(180)).Label("服务").Disabled(p.busy != "").OnChange(func() {
+			p.selected = selectedSig.Get()
+			bump()
+		})
 	})
-	ui.Row(c).Padding(0, 16, 8, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.TextInput(c, &p.key).Placeholder("账号键，如 user").Width(180)
-		ui.TextInput(c, &p.value).Placeholder("值").Password().Grow(1)
-		if ui.PrimaryButton(c, "保存").Disabled(p.busy != "" || p.selected == "").Key("service-account-save").Clicked() {
+	ui.Row().Style(s.Padding(0, 16, 8, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep p.key in a *ui.Signal and pass it
+		inputSig2 := strSignal("field:p.key", func() string { return p.key })
+		ui.TextInput(inputSig2).OnChange(func() { p.key = inputSig2.Get() }).Placeholder("账号键，如 user").Style(s.Width(180))
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep p.value in a *ui.Signal and pass it
+		inputSig3 := strSignal("field:p.value", func() string { return p.value })
+		ui.TextInput(inputSig3).OnChange(func() { p.value = inputSig3.Get() }).Placeholder("值").Password(true).Style(s.Grow(1))
+		ui.PrimaryButton("保存").Disabled(p.busy != "" || p.selected == "").Key("service-account-save").OnClick(func() {
+			defer bump()
 			a.saveServiceAccount()
-		}
-		if ui.Button(c, "删除").Disabled(p.busy != "" || p.selected == "").Key("service-account-delete").Clicked() {
+		})
+		ui.Button("删除").Disabled(p.busy != "" || p.selected == "").Key("service-account-delete").OnClick(func() {
+			defer bump()
 			a.deleteServiceAccount()
-		}
+		})
 	})
 	keys := a.serviceAccountKeys(p.selected)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(keys) == 0 {
-		ui.Text(c, "该服务还没有账号值；secrets 权限只有保存后才会生效。").Padding(0, 16, 8, 16).FontSize(12).TextColor(t.TextMuted)
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("该服务还没有账号值；secrets 权限只有保存后才会生效。").Style(s.Padding(0, 16, 8, 16), s.FontSize(12), s.TextColor(t.TextMuted))
 		return
 	}
-	ui.Textf(c, "已保存的键：%s（值不显示）", strings.Join(keys, "、")).Padding(0, 16, 8, 16).FontSize(12).TextColor(t.TextMuted)
+	// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Textf("已保存的键：%s（值不显示）", strings.Join(keys, "、")).Style(s.Padding(0, 16, 8, 16), s.FontSize(12), s.TextColor(t.TextMuted))
 }
 
 // serviceAccountKeys reads the stored key names of one service.
@@ -418,7 +463,7 @@ func (a *App) installServiceFile() {
 	a.mu.Lock()
 	a.svc.start("正在选择服务包…")
 	a.mu.Unlock()
-	a.manageWin.Update(func() {})
+	a.manageWin.Update(bump)
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent: a.manageWin, Title: "选择服务包",
@@ -426,11 +471,12 @@ func (a *App) installServiceFile() {
 		})
 		if err != nil || len(paths) == 0 {
 			a.manageWin.Update(func() {
+				defer bump()
 				a.svc.busy, a.svc.errText = "", ""
 			})
 			return
 		}
-		a.manageWin.Update(func() { a.svc.busy = "正在安装服务包…" })
+		a.manageWin.Update(func() { defer bump(); a.svc.busy = "正在安装服务包…" })
 		archive, err := os.ReadFile(paths[0])
 		if err == nil {
 			sum := sha256.Sum256(archive)
@@ -441,6 +487,7 @@ func (a *App) installServiceFile() {
 			var rec *services.Record
 			rec, err = services.Install(ctx, a.core.DataDir(), "file:"+baseName(paths[0]), hex.EncodeToString(sum[:]), archive)
 			a.manageWin.Update(func() {
+				defer bump()
 				a.svc.done(err, "")
 				if err == nil {
 					a.svc.selected = rec.ID
@@ -451,6 +498,7 @@ func (a *App) installServiceFile() {
 			return
 		}
 		a.manageWin.Update(func() {
+			defer bump()
 			a.svc.done(err, "")
 		})
 	}()
@@ -464,6 +512,7 @@ func (a *App) removeService(id string) {
 	go func() {
 		err := services.Remove(a.core.DataDir(), id)
 		a.manageWin.Update(func() {
+			defer bump()
 			a.svc.removing = ""
 			a.refreshServices()
 			if err != nil {
@@ -496,6 +545,7 @@ func (a *App) saveServiceAccount() {
 			err = accounts.Set(ctx, key, value)
 		}
 		a.manageWin.Update(func() {
+			defer bump()
 			a.svc.busy = ""
 			if err != nil {
 				a.svc.errText = explain(err)
@@ -529,6 +579,7 @@ func (a *App) deleteServiceAccount() {
 			err = accounts.Remove(ctx, key)
 		}
 		a.manageWin.Update(func() {
+			defer bump()
 			a.svc.busy = ""
 			if err != nil {
 				a.svc.errText = explain(err)

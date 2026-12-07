@@ -24,7 +24,7 @@ func main() {
 		go func() {
 			win := mygo.NewWindow(mygo.WindowOptions{
 				Title: "update probe", Width: 360, Height: 200,
-				Content: ui.View(func(c *ui.Context) { ui.Text(c, "probe") }),
+				Content: ui.View(func() { ui.Text("probe") }),
 			})
 			// A page too: the login and challenge windows poll the page on a
 			// timer, and the last tick can land after the window is gone.

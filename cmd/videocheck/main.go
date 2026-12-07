@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/core"
 	"github.com/laincat/nekophage/internal/player"
@@ -125,14 +126,17 @@ func main() {
 	)
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{Title: "player", Width: 900, Height: 620,
-			Content: ui.View(func(ctx *ui.Context) {
-				ui.Column(ctx).Fill().Children(func() {
-					if web != nil {
-						ui.WebView(ctx, web).Grow(1)
-					} else {
-						ui.Text(ctx, "正在加载…").Padding(16)
-					}
+			Content: ui.View(func() {
+				ui.DynamicOn(func() int { return videoRedraw.Get() }, func(int) {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						if web != nil {
+							ui.WebView(web).Style(s.Grow(1))
+						} else {
+							ui.Text("正在加载…").Style(s.Padding(16))
+						}
+					})
 				})
+
 			})})
 		view, err := win.NewWebView(mygo.WebViewOptions{URL: session.URL("Local clip", 0)})
 		if err != nil {
@@ -141,7 +145,7 @@ func main() {
 			return
 		}
 		web = view
-		win.Invalidate()
+		win.Update(func() { videoRedraw.Update(func(v int) int { return v + 1 }) })
 		go func() {
 			defer mygo.App.Quit()
 			deadline := time.Now().Add(*wait)
@@ -251,3 +255,6 @@ func main() {
 	}
 	fmt.Println("done")
 }
+
+// videoRedraw runs the windows' bodies again when a web view arrives.
+var videoRedraw = ui.NewSignal(0)

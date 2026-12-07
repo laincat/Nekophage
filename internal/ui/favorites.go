@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -44,6 +45,7 @@ func (a *App) loadFavorites(key string) {
 			folders, _, err = a.core.FavoriteFolders(ctx, key, "")
 		}
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			if !a.favGen.current(ticket) {
 				a.mu.Unlock()
@@ -88,6 +90,7 @@ func (a *App) loadFavoritePage(key, folder string, page int) {
 		defer cancel()
 		result, err := a.core.FavoriteComics(ctx, key, folder, page)
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if !a.favGen.current(ticket) {
@@ -104,65 +107,85 @@ func (a *App) loadFavoritePage(key, folder string, page int) {
 	}()
 }
 
-func (a *App) favoritesView(c *ui.Context, t *ui.Theme) {
+func (a *App) favoritesView(t *ui.Theme) {
 	a.mu.Lock()
 	sup, loaded, busy := a.favSup, a.favLoaded, a.favBusy
 	folders, folder := a.favFolders, a.sourceFavFolder
 	comics, page, maxPage, errText := a.favComics, a.favPage, a.favMax, a.favErr
 	key := a.sourceKey
 	a.mu.Unlock()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy || !loaded {
-		ui.Text(c, "正在加载…").Padding(16, 16)
+		ui.Text("正在加载…").Style(s.Padding(16, 16))
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if errText != "" {
-		ui.Column(c).Padding(16, 16).Gap(8).Children(func() {
-			ui.Text(c, errText).Selectable()
-			if ui.Button(c, "重试").Clicked() {
+		ui.Column().Style(s.Padding(16, 16), s.Gap(8)).Children(func() {
+			ui.Text(errText).Selectable()
+			ui.Button("重试").OnClick(func() {
+				defer bump()
 				a.loadFavorites(key)
-			}
+			})
 		})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !sup.CanLoad {
-		ui.Text(c, "这个源没有提供收藏列表。").Padding(16, 16)
+		ui.Text("这个源没有提供收藏列表。").Style(s.Padding(16, 16))
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if sup.MultiFolder {
 		keys := make([]string, 0, len(folders))
 		for k := range folders {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		ui.Row(c).Padding(8, 16).Gap(6).Wrap().Children(func() {
+		ui.Row().Style(s.Padding(8, 16), s.Gap(6), s.Wrap(true)).Children(func() {
 			for _, id := range keys {
 				id := id
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { defer bump(); … })
 				if id == folder {
-					if ui.PrimaryButton(c, folders[id]).Clicked() {
+					ui.PrimaryButton(folders[id]).OnClick(func() {
+						defer bump()
 						a.loadFavoritePage(key, id, 1)
-					}
-				} else if ui.Button(c, folders[id]).Clicked() {
-					a.loadFavoritePage(key, id, 1)
+					})
+				} else {
+					ui.Button(folders[id]).OnClick(func() {
+						defer bump()
+						a.loadFavoritePage(key, id, 1)
+					})
 				}
 			}
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(comics) == 0 {
-		ui.Text(c, "这个收藏夹没有内容。").Padding(16, 16)
+		ui.Text("这个收藏夹没有内容。").Style(s.Padding(16, 16))
 		return
 	}
-	ui.Scroll(c).Grow(1).Padding(12, 16).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.Padding(12, 16)).Children(func() {
 		for _, comic := range comics {
-			a.browseRow(c, t, key, comic)
+			a.browseRow(t, key, comic)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if maxPage > 0 {
-			ui.Row(c).Padding(8, 0).Gap(10).Children(func() {
-				ui.Textf(c, "第 %d / %d 页", page, maxPage)
-				if page > 1 && ui.Button(c, "上一页").Clicked() {
-					a.loadFavoritePage(key, folder, page-1)
+			ui.Row().Style(s.Padding(8, 0), s.Gap(10)).Children(func() {
+				ui.Textf("第 %d / %d 页", page, maxPage)
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { defer bump(); … })
+				if page > 1 {
+					ui.Button("上一页").OnClick(func() {
+						defer bump()
+						a.loadFavoritePage(key, folder, page-1)
+					})
 				}
-				if page < maxPage && ui.Button(c, "下一页").Clicked() {
-					a.loadFavoritePage(key, folder, page+1)
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { defer bump(); … })
+				if page < maxPage {
+					ui.Button("下一页").OnClick(func() {
+						defer bump()
+						a.loadFavoritePage(key, folder, page+1)
+					})
 				}
 			})
 		}
@@ -185,6 +208,7 @@ func (a *App) loadSourceFavorites(key, comicID string, detailTicket int) {
 		sup := a.core.FavoritesSupport(ctx, key)
 		if !sup.Supported {
 			a.win.Update(func() {
+				defer bump()
 				a.mu.Lock()
 				defer a.mu.Unlock()
 				if !a.favGen.current(ticket) || !a.detailGen.current(detailTicket) {
@@ -201,6 +225,7 @@ func (a *App) loadSourceFavorites(key, comicID string, detailTicket int) {
 			folders, held, err = a.core.FavoriteFolders(ctx, key, comicID)
 		}
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if !a.favGen.current(ticket) || !a.detailGen.current(detailTicket) {
@@ -267,6 +292,7 @@ func (a *App) toggleSourceFavorite() {
 			err = a.core.SetFavorite(ctx, key, comicID, folder, favoriteID, adding)
 		}
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if !a.detailGen.current(ticket) {

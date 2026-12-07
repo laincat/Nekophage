@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/core"
 	"github.com/laincat/nekophage/internal/player"
@@ -217,14 +218,17 @@ func subtitlesProbe(args []string) {
 	)
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{Title: "subtitle check", Width: 900, Height: 620,
-			Content: ui.View(func(ctx *ui.Context) {
-				ui.Column(ctx).Fill().Children(func() {
-					if web != nil {
-						ui.WebView(ctx, web).Grow(1)
-					} else {
-						ui.Text(ctx, "正在加载…").Padding(16)
-					}
+			Content: ui.View(func() {
+				ui.DynamicOn(func() int { return videoRedraw.Get() }, func(int) {
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+						if web != nil {
+							ui.WebView(web).Style(style.Grow(1))
+						} else {
+							ui.Text("正在加载…").Style(style.Padding(16))
+						}
+					})
 				})
+
 			})})
 		view, err := win.NewWebView(mygo.WebViewOptions{URL: first.URL("Local HLS clip", 0)})
 		if err != nil {
@@ -233,7 +237,7 @@ func subtitlesProbe(args []string) {
 			return
 		}
 		web = view
-		win.Invalidate()
+		win.Update(func() { videoRedraw.Update(func(v int) int { return v + 1 }) })
 
 		state := func() pageState {
 			raw, err := view.Page().Eval(stateScript)

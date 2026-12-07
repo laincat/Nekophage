@@ -7,6 +7,7 @@ import (
 	"log"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/core"
 )
@@ -67,7 +68,7 @@ func (a *App) loadSearchOptions(key string) {
 		query := a.query
 		a.mu.Unlock()
 		if a.win != nil {
-			a.win.Update(func() {})
+			a.win.Update(bump)
 		}
 		if picked && query != "" {
 			// The search that ran before the filters arrived used the
@@ -122,7 +123,7 @@ func encodeMulti(values []string) string {
 }
 
 // filtersView draws the source's search filters: one row of chips per group.
-func (a *App) filtersView(c *ui.Context, t *ui.Theme) {
+func (a *App) filtersView(t *ui.Theme) {
 	a.mu.Lock()
 	groups := append([]core.SearchOptionGroup(nil), a.searchGroups...)
 	values := append([]string(nil), a.searchValues...)
@@ -130,8 +131,8 @@ func (a *App) filtersView(c *ui.Context, t *ui.Theme) {
 	if len(groups) == 0 {
 		return
 	}
-	optionChips(c, t, groups, values, a.chooseOption)
-	ui.Divider(c)
+	optionChips(t, groups, values, a.chooseOption)
+	ui.Divider()
 }
 
 // optionChips draws one row of chips per option group.
@@ -139,9 +140,9 @@ func (a *App) filtersView(c *ui.Context, t *ui.Theme) {
 // Both a search and a category page take one chosen value per group, so the
 // drawing is shared and only what happens on a tap differs: a search reruns
 // itself, a category page reloads the entry that is open.
-func optionChips(c *ui.Context, t *ui.Theme, groups []core.SearchOptionGroup, values []string,
+func optionChips(t *ui.Theme, groups []core.SearchOptionGroup, values []string,
 	pick func(group int, key string, multi bool)) {
-	ui.Column(c).Padding(6, 16).Gap(4).Children(func() {
+	ui.Column().Style(s.Padding(6, 16), s.Gap(4)).Children(func() {
 		for i, g := range groups {
 			if i >= len(values) {
 				break
@@ -164,25 +165,29 @@ func optionChips(c *ui.Context, t *ui.Theme, groups []core.SearchOptionGroup, va
 				}
 				return chosen == key
 			}
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
-				ui.ScrollHorizontal(c).Grow(1).Children(func() {
-					ui.Row(c).Gap(4).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(label).Style(s.FontSize(11), s.TextColor(t.TextMuted))
+				ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1)).Children(func() {
+					ui.Row().Style(s.Gap(4)).Children(func() {
 						for j, key := range g.Values {
 							j, key := j, key
 							text := key
 							if j < len(g.Labels) && g.Labels[j] != "" {
 								text = g.Labels[j]
 							}
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if selected(key) {
-								if ui.PrimaryButton(c, text).Clicked() {
+								ui.PrimaryButton(text).OnClick(func() {
+									defer bump()
 									pick(i, key, multi)
-								}
+								})
 								continue
 							}
-							if ui.Button(c, text).Clicked() {
+							ui.Button(text).OnClick(func() {
+								defer bump()
 								pick(i, key, multi)
-							}
+							})
 						}
 					})
 				})
@@ -215,6 +220,6 @@ func (a *App) chooseOption(group int, key string, multi bool) {
 	}
 	a.mu.Unlock()
 	if a.win != nil {
-		a.win.Update(func() {})
+		a.win.Update(bump)
 	}
 }

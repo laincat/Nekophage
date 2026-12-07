@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/archive"
 )
@@ -29,7 +30,7 @@ func (a *App) exportBackup() {
 	})
 	if err != nil {
 		a.manage.backupErr = explain(err)
-		a.manageWin.Update(func() {})
+		a.manageWin.Update(bump)
 		return
 	}
 	if path == "" {
@@ -38,12 +39,13 @@ func (a *App) exportBackup() {
 	}
 	a.manage.backupBusy = true
 	a.manage.backupErr, a.manage.backupNotice = "", ""
-	a.manageWin.Update(func() {})
+	a.manageWin.Update(bump)
 	go func() {
 		ctx, cancel := a.manageContext()
 		defer cancel()
 		err := archive.Export(ctx, path, a.core, a.searches)
 		a.manageWin.Update(func() {
+			defer bump()
 			m := &a.manage
 			m.backupBusy = false
 			if err != nil {
@@ -62,25 +64,33 @@ func (a *App) writeBackup(path string) error {
 // exportRow draws the export control beside the import one, and the way into the
 // log panel: an export or an import that fails is exactly when the source's own
 // lines explain why.
-func (a *App) exportRow(c *ui.Context, t *ui.Theme) {
+func (a *App) exportRow(t *ui.Theme) {
 	m := &a.manage
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "源日志").Clicked() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Button("源日志").OnClick(func() {
+			defer bump()
 			a.OpenSourceLogs()
-		}
-		if ui.Button(c, "导出 .venera 备份").Disabled(m.backupBusy).Clicked() {
+		})
+		ui.Button("导出 .venera 备份").Disabled(m.backupBusy).OnClick(func() {
+			defer bump()
 			a.exportBackup()
-		}
-		ui.Text(c, "导出源、源数据与搜索历史;不含 Cookie").FontSize(11).TextColor(t.TextMuted)
+		})
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("导出源、源数据与搜索历史;不含 Cookie").Style(s.FontSize(11), s.TextColor(t.TextMuted))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if m.backupBusy {
-			ui.Spinner(c)
-			ui.Text(c, "正在写入…").FontSize(12).TextColor(t.TextMuted)
+			ui.Spinner()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("正在写入…").Style(s.FontSize(12), s.TextColor(t.TextMuted))
 		}
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if m.backupNotice != "" {
-		ui.Text(c, m.backupNotice).FontSize(11).TextColor(t.TextMuted).Selectable()
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(m.backupNotice).Style(s.FontSize(11), s.TextColor(t.TextMuted)).Selectable()
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if m.backupErr != "" {
-		ui.Text(c, m.backupErr).FontSize(11).TextColor(ui.RGB(224, 49, 49)).Selectable()
+		ui.Text(m.backupErr).Style(s.FontSize(11), s.TextColor(s.RGB(224, 49, 49))).Selectable()
 	}
 }

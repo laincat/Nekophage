@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/veneracat-core/gohost/cookies"
 	"github.com/laincat/veneracat-core/host"
@@ -255,18 +256,18 @@ func containsCookie(cs []*http.Cookie, name string) bool {
 }
 
 // draw is the verification window's view.
-func (c *challenge) draw(ctx *ui.Context) {
-	t := ctx.Theme()
-	ui.Column(ctx).Fill().Children(func() {
-		ui.Row(ctx).Padding(8, 12).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(ctx, "完成下面的验证后会自动继续").FontSize(12).TextColor(t.TextMuted).Grow(1)
-			if ui.Button(ctx, "关闭").Clicked() {
+func (c *challenge) draw() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Row().Style(style.Padding(8, 12), style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Text("完成下面的验证后会自动继续").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.Grow(1))
+			ui.Button("关闭").OnClick(func() {
 				c.cancel()
-			}
+			})
 		})
-		ui.Divider(ctx)
+		ui.Divider()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if c.web != nil {
-			ui.WebView(ctx, c.web).Grow(1)
+			ui.WebView(c.web).Style(style.Grow(1))
 		}
 	})
 }

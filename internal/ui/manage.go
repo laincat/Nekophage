@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/archive"
 	"github.com/laincat/nekophage/internal/core"
@@ -107,7 +108,7 @@ type manageState struct {
 func (a *App) openManage() {
 	if a.manageWin == nil || a.manageWin.IsDestroyed() {
 		a.manageWin = mygo.NewWindow(mygo.WindowOptions{
-			Title: "源管理", Width: 860, Height: 720, Content: ui.View(a.manageView),
+			Title: "源管理", Width: 860, Height: 720, Content: ui.View(rerender(a.manageView)),
 		})
 		a.refreshServices()
 		a.refreshCollections()
@@ -144,7 +145,8 @@ func (a *App) manageContext() (context.Context, context.CancelFunc) {
 	return context.WithCancel(m.lifetime)
 }
 
-func (a *App) manageView(c *ui.Context) {
+func (a *App) manageView() {
+	c := ui.Current()
 	t := c.Theme()
 	m := &a.manage
 	if m.sourceKind == "" {
@@ -154,88 +156,114 @@ func (a *App) manageView(c *ui.Context) {
 		m.indexURL = a.defaultIndex
 	}
 
-	ui.Column(c).Fill().Children(func() {
-		ui.Column(c).Padding(16).Gap(8).Children(func() {
-			ui.Text(c, "添加源").FontSize(16).Bold()
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Select(c, &m.sourceKind, []string{"漫画源", "小说源", "视频源", "Kazumi 规则"}).Width(150).Label("源类型").Disabled(m.busy != "").Changed()
-				ui.TextInput(c, &m.scriptURL).Placeholder("源文件链接 https://…").Grow(1)
-				if ui.PrimaryButton(c, "安装").Disabled(m.busy != "").Clicked() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Column().Style(style.Padding(16), style.Gap(8)).Children(func() {
+			ui.Text("添加源").Style(style.FontSize(16), style.FontWeight(style.Bold))
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				kindSig := strSignal("manage-kind", func() string { return m.sourceKind })
+				ui.Select(kindSig, []string{"漫画源", "小说源", "视频源", "Kazumi 规则"}).Style(style.Width(150)).Label("源类型").Disabled(m.busy != "").OnChange(func() {
+					m.sourceKind = kindSig.Get()
+				})
+				urlSig := strSignal("manage-script-url", func() string { return m.scriptURL })
+				ui.TextInput(urlSig).OnChange(func() {
+					m.scriptURL = urlSig.Get()
+				}).Placeholder("源文件链接 https://…").Style(style.Grow(1))
+				ui.PrimaryButton("安装").Disabled(m.busy != "").OnClick(func() {
+					defer bump()
 					a.installScript(m.scriptURL)
-				}
-				if ui.Button(c, "从文件安装").Disabled(m.busy != "").Clicked() {
+				})
+				ui.Button("从文件安装").Disabled(m.busy != "").OnClick(func() {
+					defer bump()
 					a.pickSourceFile()
-				}
+				})
 			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &m.indexURL).Placeholder("漫画订阅 https://…/index.json").Grow(1)
-				if ui.Button(c, "读取订阅").Disabled(m.busy != "").Clicked() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				indexSig := strSignal("manage-index-url", func() string { return m.indexURL })
+				ui.TextInput(indexSig).OnChange(func() {
+					m.indexURL = indexSig.Get()
+				}).Placeholder("漫画订阅 https://…/index.json").Style(style.Grow(1))
+				ui.Button("读取订阅").Disabled(m.busy != "").OnClick(func() {
+					defer bump()
 					a.loadIndex(m.indexURL)
-				}
+				})
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if m.errText != "" {
-				ui.Text(c, m.errText).TextColor(ui.RGB(224, 49, 49)).FontSize(12).Selectable()
+				ui.Text(m.errText).Style(style.TextColor(style.RGB(224, 49, 49)), style.FontSize(12)).Selectable()
 			}
-			a.backupSection(c, t)
+			a.backupSection(t)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if m.notice != "" {
-				ui.Text(c, m.notice).TextColor(t.TextMuted).FontSize(12)
+				ui.Text(m.notice).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(12))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if m.busy != "" {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Spinner(c)
-					ui.Text(c, m.busy).FontSize(12).TextColor(t.TextMuted)
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Spinner()
+					ui.Text(m.busy).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 				})
 			}
 		})
-		ui.Divider(c)
+		ui.Divider()
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(m.rows) > 0 {
-			ui.Text(c, m.rowsTitle).Padding(8, 16).FontSize(13).Bold()
-			ui.List(c, nil, len(m.rows), func(i int) {
-				a.indexRow(c, t, m.rows[i])
-			}).MaxHeight(240)
-			ui.Divider(c)
+			ui.Text(m.rowsTitle).Style(style.Padding(8, 16), style.FontSize(13), style.FontWeight(style.Bold))
+			rows := make([]int, len(m.rows))
+			for i := range m.rows {
+				rows[i] = i
+			}
+			ui.List(rows, func(i int) int { return i }, func(i int, r ui.ListRow) {
+				a.indexRow(t, m.rows[i])
+			}).Style(style.MaxHeight(240))
+			ui.Divider()
 		}
 
-		a.settingsPanel(c, t)
+		a.settingsPanel(t)
 
-		a.collectionsSection(c, t)
+		a.collectionsSection(t)
 
-		a.servicesSection(c, t)
+		a.servicesSection(t)
 
 		installed := a.lib.Sources()
-		ui.Textf(c, "已安装 %d 个源", len(installed)).Padding(8, 16).FontSize(13).Bold()
-		ui.List(c, nil, len(installed), func(i int) {
-			a.sourceRow(c, t, installed[i])
-		}).Grow(1).Children(func() {
+		ui.Textf("已安装 %d 个源", len(installed)).Style(style.Padding(8, 16), style.FontSize(13), style.FontWeight(style.Bold))
+		ui.List(installed, func(rec plugin.Record) string { return rec.Key }, func(rec plugin.Record, r ui.ListRow) {
+			a.sourceRow(t, rec)
+		}).Style(style.Grow(1)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(installed) == 0 {
-				ui.Text(c, "还没有安装源。").Padding(12, 16).TextColor(t.TextMuted)
+				ui.Text("还没有安装源。").Style(style.Padding(12, 16), style.TextColor(style.Palette.TextMuted))
 			}
 		})
 	})
 }
 
-func (a *App) indexRow(c *ui.Context, t *ui.Theme, row subscription.Row) {
-	ui.Row(c).Padding(6, 16).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, row.Name).SingleLine()
-			ui.Textf(c, "v%s · %s", row.Version, statusText(row)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-		}).Grow(1)
+func (a *App) indexRow(t *ui.Theme, row subscription.Row) {
+	ui.Row().Style(style.Padding(6, 16), style.Gap(10), style.Align(style.Center)).Children(func() {
+		ui.Column().Style(style.Gap(2), style.Grow(1)).Children(func() {
+			ui.Text(row.Name).Style(style.SingleLine(true))
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Textf("v%s · %s", row.Version, statusText(row)).Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
+		})
 		switch row.Status {
 		case subscription.StatusNew:
-			if ui.Button(c, "安装").Clicked() {
+			ui.Button("安装").OnClick(func() {
+				defer bump()
 				a.installEntry(row)
-			}
+			})
 		case subscription.StatusUpdate:
-			if ui.Button(c, "更新").Clicked() {
+			ui.Button("更新").OnClick(func() {
+				defer bump()
 				a.installEntry(row)
-			}
+			})
 		case subscription.StatusInstalled:
-			ui.Text(c, "已安装").FontSize(11).TextColor(t.TextMuted)
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("已安装").Style(style.FontSize(11), style.TextColor(t.TextMuted))
 		case subscription.StatusOther:
-			ui.Text(c, "已从其他订阅安装").FontSize(11).TextColor(t.TextMuted)
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("已从其他订阅安装").Style(style.FontSize(11), style.TextColor(t.TextMuted))
 		case subscription.StatusTooNew:
-			ui.Text(c, "需要更新 App").FontSize(11).TextColor(ui.RGB(230, 140, 0))
+			ui.Text("需要更新 App").Style(style.FontSize(11), style.TextColor(style.RGB(230, 140, 0)))
 		}
 	})
 }
@@ -255,15 +283,17 @@ func statusText(row subscription.Row) string {
 	}
 }
 
-func (a *App) sourceRow(c *ui.Context, t *ui.Theme, rec plugin.Record) {
+func (a *App) sourceRow(t *ui.Theme, rec plugin.Record) {
 	key, name, version := rec.Key, rec.Name, rec.Version
-	on := rec.Enabled
-	ui.Row(c).Padding(6, 16).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, name).SingleLine()
-			ui.Textf(c, "%s · %s · v%s", sourceKindLabel(rec.Type), key, version).FontSize(11).TextColor(t.TextMuted).SingleLine()
-		}).Grow(1)
-		if ui.Switch(c, &on).Label("启用").Changed() {
+	ui.Row().Style(style.Padding(6, 16), style.Gap(10), style.Align(style.Center)).Children(func() {
+		ui.Column().Style(style.Gap(2), style.Grow(1)).Children(func() {
+			ui.Text(name).Style(style.SingleLine(true))
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Textf("%s · %s · v%s", sourceKindLabel(rec.Type), key, version).Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
+		})
+		onSig := boolSignal("source-on:"+key, func() bool { return rec.Enabled })
+		ui.Switch(onSig, "启用").OnChange(func() {
+			on := onSig.Get()
 			go func() {
 				ctx, cancel := a.manageContext()
 				defer cancel()
@@ -271,37 +301,44 @@ func (a *App) sourceRow(c *ui.Context, t *ui.Theme, rec plugin.Record) {
 				defer cancel()
 				err := a.lib.SetEnabled(ctx, key, on)
 				a.manageWin.Update(func() {
+					defer bump()
 					a.manage.done(err, "")
 					a.refreshSources()
 				})
 			}()
-		}
+		})
 		if rec.Type == plugin.TypeComic || rec.Type == plugin.TypeVideoJS {
-			if ui.Button(c, "设置").Clicked() {
+			ui.Button("设置").OnClick(func() {
+				defer bump()
 				a.openSourceSettings(key)
-			}
+			})
 		}
 		if rec.Type == plugin.TypeComic || rec.Type == plugin.TypeVideoJS || rec.Type == plugin.TypeNovelJS || rec.Type == plugin.TypeKazumi {
-			if ui.Button(c, "查看源码").Key("source-code:" + key).Clicked() {
+			ui.Button("查看源码").Key("source-code:" + key).OnClick(func() {
+				defer bump()
 				a.openSourceCode(key)
-			}
+			})
 		}
 		if a.manage.removing == key {
-			ui.Spinner(c)
-		} else if ui.Button(c, "删除").Clicked() {
-			a.manage.removing = key
-			go func() {
-				ctx, cancel := a.manageContext()
-				defer cancel()
-				ctx, cancel = context.WithTimeout(ctx, 20*time.Second)
-				defer cancel()
-				err := a.lib.Remove(ctx, key)
-				a.manageWin.Update(func() {
-					a.manage.removing = ""
-					a.manage.done(err, "已删除 "+key)
-					a.refreshSources()
-				})
-			}()
+			ui.Spinner()
+		} else {
+			ui.Button("删除").OnClick(func() {
+				defer bump()
+				a.manage.removing = key
+				go func() {
+					ctx, cancel := a.manageContext()
+					defer cancel()
+					ctx, cancel = context.WithTimeout(ctx, 20*time.Second)
+					defer cancel()
+					err := a.lib.Remove(ctx, key)
+					a.manageWin.Update(func() {
+						defer bump()
+						a.manage.removing = ""
+						a.manage.done(err, "已删除 "+key)
+						a.refreshSources()
+					})
+				}()
+			})
 		}
 	})
 }
@@ -322,6 +359,7 @@ func (a *App) installScript(rawURL string) {
 		defer cancel()
 		rec, err := a.lib.InstallTypedURL(ctx, typ, rawURL)
 		a.manageWin.Update(func() {
+			defer bump()
 			if err != nil {
 				a.manage.done(err, "")
 				return
@@ -330,7 +368,7 @@ func (a *App) installScript(rawURL string) {
 			a.manage.scriptURL = ""
 			a.refreshSources()
 			if a.videoWin != nil {
-				a.videoWin.Update(func() {})
+				a.videoWin.Update(bump)
 			}
 		})
 	}()
@@ -349,6 +387,7 @@ func (a *App) loadIndex(rawURL string) {
 		defer cancel()
 		idx, rows, err := a.lib.Index(ctx, rawURL)
 		a.manageWin.Update(func() {
+			defer bump()
 			m := &a.manage
 			m.busy = ""
 			if err != nil {
@@ -378,6 +417,7 @@ func (a *App) installEntry(row subscription.Row) {
 		defer cancel()
 		rec, err := a.lib.InstallEntry(ctx, row.Entry, indexURL)
 		a.manageWin.Update(func() {
+			defer bump()
 			if err != nil {
 				a.manage.done(err, "")
 				return
@@ -405,7 +445,7 @@ func (a *App) pickSourceFile() {
 			Filters: []mygo.FileFilter{{Name: sourceKindLabel(typ), Extensions: extensions}},
 		})
 		if err != nil || len(paths) == 0 {
-			a.manageWin.Update(func() { a.manage.done(err, "") })
+			a.manageWin.Update(func() { defer bump(); a.manage.done(err, "") })
 			return
 		}
 		ctx, cancel := a.manageContext()
@@ -414,6 +454,7 @@ func (a *App) pickSourceFile() {
 		defer cancel()
 		rec, err := a.lib.InstallFile(ctx, typ, paths[0])
 		a.manageWin.Update(func() {
+			defer bump()
 			if err != nil {
 				a.manage.done(err, "")
 				return
@@ -421,7 +462,7 @@ func (a *App) pickSourceFile() {
 			a.manage.done(nil, "已安装 "+rec.Name)
 			a.refreshSources()
 			if a.videoWin != nil {
-				a.videoWin.Update(func() {})
+				a.videoWin.Update(bump)
 			}
 		})
 	}()
@@ -472,21 +513,27 @@ func (m *manageState) done(err error, notice string) {
 
 // backupSection shows the import flow: pick an official .venera backup, see
 // what it holds, then apply what this app can.
-func (a *App) backupSection(c *ui.Context, t *ui.Theme) {
+func (a *App) backupSection(t *ui.Theme) {
 	m := &a.manage
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if m.backupImport == nil {
 		// Export sits beside import: what a backup is for, in both directions.
-		a.exportRow(c, t)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "导入 .venera 备份").Disabled(m.backupBusy || m.busy != "").Clicked() {
+		a.exportRow(t)
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Button("导入 .venera 备份").Disabled(m.backupBusy || m.busy != "").OnClick(func() {
+				defer bump()
 				a.pickBackup()
-			}
+			})
 			// Asked before the file is read, because the plan is built with or
 			// without cookies. Off by default: they are credentials.
-			ui.Checkbox(c, &m.backupCookies, "同时恢复登录状态(Cookie)")
+			cookiesSig := boolSignal("backup-cookies", func() bool { return m.backupCookies })
+			ui.Checkbox(cookiesSig, "同时恢复登录状态(Cookie)").OnChange(func() {
+				m.backupCookies = cookiesSig.Get()
+			})
 			if m.backupBusy {
-				ui.Spinner(c)
-				ui.Text(c, "正在读取备份…").FontSize(12).TextColor(t.TextMuted)
+				ui.Spinner()
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("正在读取备份…").Style(style.FontSize(12), style.TextColor(t.TextMuted))
 			}
 		})
 		return
@@ -494,34 +541,48 @@ func (a *App) backupSection(c *ui.Context, t *ui.Theme) {
 
 	sum := m.backupSum
 	b := m.backupImport
-	ui.Column(c).Padding(8, 0).Gap(2).Children(func() {
-		ui.Text(c, "备份内容").FontSize(13).Bold()
-		ui.Textf(c, "漫画源 %d 个(其中带数据 %d)", sum.Sources, sum.WithData).FontSize(12)
-		ui.Textf(c, "阅读历史 %d 条 · 收藏夹 %d 个/%d 条 · 图片收藏 %d 条", sum.History, sum.FavoriteFolders, sum.FavoriteItems, sum.ImageFavorites).FontSize(12).TextColor(t.TextMuted)
-		ui.Textf(c, "搜索历史 %d 条 · 设置 %d 项", sum.SearchHistory, sum.Settings).FontSize(12).TextColor(t.TextMuted)
+	ui.Column().Style(style.Padding(8, 0), style.Gap(2)).Children(func() {
+		ui.Text("备份内容").Style(style.FontSize(13), style.FontWeight(style.Bold))
+		ui.Textf("漫画源 %d 个(其中带数据 %d)", sum.Sources, sum.WithData).Style(style.FontSize(12))
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Textf("阅读历史 %d 条 · 收藏夹 %d 个/%d 条 · 图片收藏 %d 条", sum.History, sum.FavoriteFolders, sum.FavoriteItems, sum.ImageFavorites).Style(style.FontSize(12), style.TextColor(t.TextMuted))
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Textf("搜索历史 %d 条 · 设置 %d 项", sum.SearchHistory, sum.Settings).Style(style.FontSize(12), style.TextColor(t.TextMuted))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if sum.Unresolved > 0 {
-			ui.Textf(c, "有 %d 组记录认不出来源,无法匹配到具体源", sum.Unresolved).FontSize(12).TextColor(ui.RGB(230, 140, 0))
+			ui.Textf("有 %d 组记录认不出来源,无法匹配到具体源", sum.Unresolved).Style(style.FontSize(12), style.TextColor(style.RGB(230, 140, 0)))
 		}
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, w := range sum.Warnings {
-			ui.Text(c, w).FontSize(11).TextColor(t.TextMuted)
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(w).Style(style.FontSize(11), style.TextColor(t.TextMuted))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if m.backupCookies && len(b.Plan.Cookies) > 0 {
-			ui.Textf(c, "会把 %d 条登录状态写入 %s(每条 cookie 只在该源访问同名域名时送出)",
-				len(b.Plan.Cookies), strings.Join(b.Plan.CookieTargets, "、")).FontSize(11).TextColor(t.TextMuted)
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Textf("会把 %d 条登录状态写入 %s(每条 cookie 只在该源访问同名域名时送出)",
+				len(b.Plan.Cookies), strings.Join(b.Plan.CookieTargets, "、")).Style(style.FontSize(11), style.TextColor(t.TextMuted))
 		} else if len(b.Content.Cookies) > 0 {
-			ui.Textf(c, "备份里有 %d 条登录状态,当前不导入。", len(b.Content.Cookies)).FontSize(11).TextColor(t.TextMuted)
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Textf("备份里有 %d 条登录状态,当前不导入。", len(b.Content.Cookies)).Style(style.FontSize(11), style.TextColor(t.TextMuted))
 		}
-		ui.Text(c, "会导入漫画源脚本、源数据、阅读历史、收藏、搜索历史与图片收藏;设置还只读。").FontSize(11).TextColor(t.TextMuted)
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("会导入漫画源脚本、源数据、阅读历史、收藏、搜索历史与图片收藏;设置还只读。").Style(style.FontSize(11), style.TextColor(t.TextMuted))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if sum.History > 0 || sum.FavoriteItems > 0 {
-			ui.Textf(c, "其中可还原:阅读记录 %d 条、收藏 %d 部(其余因来源未识别暂时跳过)", sum.History, sum.FavoriteItems).FontSize(11).TextColor(t.TextMuted)
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Textf("其中可还原:阅读记录 %d 条、收藏 %d 部(其余因来源未识别暂时跳过)", sum.History, sum.FavoriteItems).Style(style.FontSize(11), style.TextColor(t.TextMuted))
 		}
-		ui.Row(c).Gap(8).Children(func() {
-			if ui.PrimaryButton(c, "导入源与数据").Disabled(m.backupBusy).Clicked() {
+		ui.Row().Style(style.Gap(8)).Children(func() {
+			ui.PrimaryButton("导入源与数据").Disabled(m.backupBusy).OnClick(func() {
+				defer bump()
 				a.applyBackup()
-			}
-			if ui.Button(c, "取消").Disabled(m.backupBusy).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes m.backupImport, m.backupSum, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button("取消").Disabled(m.backupBusy).OnClick(func() {
+				defer bump()
 				m.backupImport, m.backupSum = nil, archive.Summary{}
-			}
+			})
 		})
 	})
 }
@@ -536,7 +597,7 @@ func (a *App) pickBackup() {
 			Filters: []mygo.FileFilter{{Name: "Venera 备份", Extensions: []string{"venera", "zip"}}},
 		})
 		if err != nil || len(paths) == 0 {
-			a.manageWin.Update(func() { a.manage.backupBusy = false })
+			a.manageWin.Update(func() { defer bump(); a.manage.backupBusy = false })
 			return
 		}
 		ctx, cancel := a.manageContext()
@@ -549,6 +610,7 @@ func (a *App) pickBackup() {
 		}
 		b, err := archive.Read(ctx, paths[0], known, archive.Options{Cookies: a.manage.backupCookies})
 		a.manageWin.Update(func() {
+			defer bump()
 			m := &a.manage
 			m.backupBusy = false
 			if err != nil {
@@ -578,6 +640,7 @@ func (a *App) applyBackup() {
 		defer cancel()
 		result, firstErr := archive.Apply(ctx, b, a.lib, a.shelf, a.searches)
 		a.manageWin.Update(func() {
+			defer bump()
 			m := &a.manage
 			m.backupBusy = false
 			m.backupImport, m.backupSum = nil, archive.Summary{}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/laincat/veneracat-core/plugin"
@@ -85,27 +86,35 @@ func (a *App) openSourceCode(key string) {
 	// Build the potentially large text buffer away from the UI thread.
 	go func() {
 		code, name, err := sourceCodeState(a.core.Records(), key)
-		win.Update(func() { p.loaded(code, name, err) })
+		win.Update(func() { defer bump(); p.loaded(code, name, err) })
 	}()
 }
 
-func (p *sourceCodePanel) view(c *ui.Context) {
-	ui.Column(c).Fill().Gap(8).Padding(12).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "源码（只读）").Bold()
-			ui.Text(c, p.name).Grow(1).SingleLine()
-			if ui.Button(c, "关闭").Key("close-source-code").Clicked() && p.win != nil {
-				p.win.Close()
-			}
+func (p *sourceCodePanel) view() {
+	ui.DynamicOn(func() int { return redraw.Get() }, func(int) { p.viewBody() })
+}
+
+func (p *sourceCodePanel) viewBody() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8), s.Padding(12)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text("源码（只读）").Style(s.FontWeight(s.Bold))
+			ui.Text(p.name).Style(s.Grow(1), s.SingleLine(true))
+			ui.Button("关闭").Key("close-source-code").OnClick(func() {
+				defer bump()
+				if p.win != nil {
+					p.win.Close()
+				}
+			})
 		})
-		ui.Text(c, "已安装源的只读副本；可选择、复制和查找。重新打开以读取最新版本。").FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Text("已安装源的只读副本；可选择、复制和查找。重新打开以读取最新版本。").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case p.err != "":
-			ui.Text(c, p.err).TextColor(c.Theme().Danger).Selectable()
+			ui.Text(p.err).Style(s.TextColor(s.Palette.Danger)).Selectable()
 		case p.code == nil:
-			ui.Text(c, "正在读取源码…")
+			ui.Text("正在读取源码…")
 		default:
-			editor.View(c, p.code).Grow(1).FillWidth()
+			editor.View(p.code).Style(s.Grow(1), s.Width(s.Fill))
 		}
 	})
 }

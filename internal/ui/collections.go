@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/laincat/nekophage/internal/collections"
@@ -56,79 +57,96 @@ func (a *App) refreshCollections() {
 }
 
 // collectionsSection draws the subscriptions and their entries.
-func (a *App) collectionsSection(c *ui.Context, t *ui.Theme) {
+func (a *App) collectionsSection(t *ui.Theme) {
 	p := &a.cols
-	ui.Divider(c)
-	ui.Row(c).Padding(8, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, "统一源合集 %d 个", len(p.rows)).FontSize(13).Bold().Grow(1)
+	ui.Divider()
+	ui.Row().Style(s.Padding(8, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Textf("统一源合集 %d 个", len(p.rows)).Style(s.FontSize(13), s.FontWeight(s.Bold), s.Grow(1))
 	})
-	ui.Row(c).Padding(0, 16, 8, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.TextInput(c, &p.url).Placeholder("合集链接 https://…/source.json").Grow(1)
-		if ui.PrimaryButton(c, "订阅").Disabled(p.busy != "").Key("collection-follow").Clicked() {
+	ui.Row().Style(s.Padding(0, 16, 8, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+		urlSig := strSignal("collection-url", func() string { return p.url })
+		ui.TextInput(urlSig).OnChange(func() {
+			p.url = urlSig.Get()
+		}).Placeholder("合集链接 https://…/source.json").Style(s.Grow(1))
+		ui.PrimaryButton("订阅").Disabled(p.busy != "").Key("collection-follow").OnClick(func() {
+			defer bump()
 			a.followCollection()
-		}
+		})
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if p.errText != "" {
-		ui.Text(c, p.errText).Padding(0, 16).TextColor(ui.RGB(224, 49, 49)).FontSize(12).Selectable()
+		ui.Text(p.errText).Style(s.Padding(0, 16), s.TextColor(s.RGB(224, 49, 49)), s.FontSize(12)).Selectable()
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if p.notice != "" {
-		ui.Text(c, p.notice).Padding(0, 16).TextColor(t.TextMuted).FontSize(12).Selectable()
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(p.notice).Style(s.Padding(0, 16), s.TextColor(t.TextMuted), s.FontSize(12)).Selectable()
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if p.busy != "" {
-		ui.Row(c).Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, p.busy).FontSize(12).TextColor(t.TextMuted)
+		ui.Row().Style(s.Padding(0, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Spinner()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(p.busy).Style(s.FontSize(12), s.TextColor(t.TextMuted))
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(p.rows) == 0 {
-		ui.Text(c, "还没有订阅合集。").Padding(6, 16).TextColor(t.TextMuted).FontSize(12)
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("还没有订阅合集。").Style(s.Padding(6, 16), s.TextColor(t.TextMuted), s.FontSize(12))
 		return
 	}
-	ui.Scroll(c).MaxHeight(185).Children(func() {
+	ui.ScrollView().Style(s.MaxHeight(185)).Children(func() {
 		for _, view := range p.rows {
-			a.collectionGroup(c, t, view)
+			a.collectionGroup(t, view)
 		}
 	})
 }
 
 // collectionGroup draws one subscription and its entries.
-func (a *App) collectionGroup(c *ui.Context, t *ui.Theme, view collections.View) {
-	ui.Row(c).Padding(6, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, view.Name).SingleLine()
-			ui.Text(c, view.ID+" · "+view.URL).FontSize(11).TextColor(t.TextMuted).SingleLine()
-		}).Grow(1)
-		if ui.Button(c, "刷新").Key("collection-refresh:" + view.ID).Clicked() {
+func (a *App) collectionGroup(t *ui.Theme, view collections.View) {
+	ui.Row().Style(s.Padding(6, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+			ui.Text(view.Name).Style(s.SingleLine(true))
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(view.ID+" · "+view.URL).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
+		})
+		ui.Button("刷新").Key("collection-refresh:" + view.ID).OnClick(func() {
+			defer bump()
 			a.refreshCollection(view.ID)
-		}
-		if ui.Button(c, "取消订阅").Key("collection-unfollow:" + view.ID).Clicked() {
+		})
+		ui.Button("取消订阅").Key("collection-unfollow:" + view.ID).OnClick(func() {
+			defer bump()
 			a.unfollowCollection(view.ID)
-		}
+		})
 	})
 	for _, entry := range view.Entries {
-		a.collectionEntry(c, t, view, entry)
+		a.collectionEntry(t, view, entry)
 	}
 }
 
 // collectionEntry draws one entry: what it is, whether this client can install
 // it, and the install button when it can.
-func (a *App) collectionEntry(c *ui.Context, t *ui.Theme, view collections.View, entry collections.Entry) {
+func (a *App) collectionEntry(t *ui.Theme, view collections.View, entry collections.Entry) {
 	key := view.ID + "/" + entry.ID
-	ui.Row(c).Padding(4, 32).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, entry.Name).FontSize(12).SingleLine()
-			ui.Text(c, entryLine(entry)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-		}).Grow(1)
+	ui.Row().Style(s.Padding(4, 32), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
+			ui.Text(entry.Name).Style(s.FontSize(12), s.SingleLine(true))
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(entryLine(entry)).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
+		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.cols.installing == key {
-			ui.Spinner(c)
+			ui.Spinner()
 			return
 		}
 		if !collections.CanInstall(entry) {
 			return
 		}
-		if ui.Button(c, "安装").Key("collection-install:" + key).Clicked() {
+		ui.Button("安装").Key("collection-install:" + key).OnClick(func() {
+			defer bump()
 			a.installCollectionEntry(view.ID, entry.ID)
-		}
+		})
 	})
 }
 
@@ -165,6 +183,7 @@ func (a *App) followCollection() {
 			err = m.Follow(ctx, raw)
 		}
 		a.manageWin.Update(func() {
+			defer bump()
 			a.colsDone(err, "")
 			if err == nil {
 				a.cols.notice = "已订阅 " + raw
@@ -188,6 +207,7 @@ func (a *App) refreshCollection(id string) {
 			err = m.Refresh(ctx, id)
 		}
 		a.manageWin.Update(func() {
+			defer bump()
 			a.colsDone(err, "已刷新 "+id)
 			a.refreshCollections()
 		})
@@ -203,6 +223,7 @@ func (a *App) unfollowCollection(id string) {
 			err = m.Unfollow(id)
 		}
 		a.manageWin.Update(func() {
+			defer bump()
 			a.colsDone(err, "已取消订阅 "+id)
 			a.refreshCollections()
 		})
@@ -229,6 +250,7 @@ func (a *App) installCollectionEntry(collectionID, entryID string) {
 			}
 		}
 		a.manageWin.Update(func() {
+			defer bump()
 			a.cols.installing = ""
 			a.cols.busy = ""
 			if err != nil {

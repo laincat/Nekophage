@@ -48,6 +48,7 @@ func drainNovelUntil(t *testing.T, queued chan func(), cond func() bool) {
 		select {
 		case apply := <-queued:
 			apply()
+			bump()
 		case <-deadline:
 			t.Fatal("timed out waiting for novel UI state transition")
 		}

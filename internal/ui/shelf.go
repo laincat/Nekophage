@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/core"
 	"github.com/laincat/nekophage/internal/reader"
@@ -109,7 +110,7 @@ func (a *App) progressFromReader(p reader.Progress) {
 	}
 	// Only the shelf shows the position, so only it needs a redraw.
 	if ok && mode == 2 {
-		a.win.Update(func() {})
+		a.win.Update(bump)
 	}
 }
 
@@ -181,7 +182,7 @@ func (a *App) keepPage(k reader.Keep) bool {
 	}
 	a.setNotice("已收藏第 " + itoa(k.Page) + " 页")
 	if a.mode == 2 {
-		a.win.Update(func() {})
+		a.win.Update(bump)
 	}
 	return true
 }
@@ -204,7 +205,7 @@ func (a *App) keepComic() {
 			return
 		}
 		a.setNotice("已取消收藏")
-		a.win.Update(func() {})
+		a.win.Update(bump)
 		return
 	}
 	if _, err := a.shelf.Move(shelfComic(key, comic, d), folder); err != nil {
@@ -213,7 +214,7 @@ func (a *App) keepComic() {
 	}
 	a.setNotice("已收藏到「" + folder + "」")
 	a.saveSettings(key, a.query)
-	a.win.Update(func() {})
+	a.win.Update(bump)
 }
 
 // folderNames lists the folders, with the default one always offered.
@@ -237,7 +238,7 @@ func (a *App) setNotice(text string) {
 	a.mu.Lock()
 	a.notice = text
 	a.mu.Unlock()
-	a.win.Update(func() {})
+	a.win.Update(bump)
 }
 
 // shelfDemo runs the folder edits a reader would click, for the tools.
@@ -269,14 +270,16 @@ func (a *App) shelfDemo() {
 		return
 	}
 	a.setNotice("书架编辑自检完成")
-	a.win.Update(func() {})
+	a.win.Update(bump)
 }
 
 // shelfView is the reader's own list: what was read, then what was kept.
-func (a *App) shelfView(c *ui.Context, t *ui.Theme) {
+func (a *App) shelfView(t *ui.Theme) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.shelf == nil {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Text(c, "书架打不开。").TextColor(t.TextMuted)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("书架打不开。").Style(s.TextColor(t.TextMuted))
 		})
 		return
 	}
@@ -284,20 +287,27 @@ func (a *App) shelfView(c *ui.Context, t *ui.Theme) {
 	folders := a.shelf.Folders()
 	pictures := a.shelf.Pages(24)
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(history) == 0 && len(folders) == 0 && len(pictures) == 0 {
-		ui.Column(c).Fill().Center().Gap(8).Children(func() {
-			ui.Text(c, "书架还是空的").TextColor(t.TextMuted)
-			ui.Text(c, "打开的章节会记在这里,详情页可以收藏漫画,阅读器可以收藏单页。").FontSize(12).TextColor(t.TextMuted)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("书架还是空的").Style(s.TextColor(t.TextMuted))
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("打开的章节会记在这里,详情页可以收藏漫画,阅读器可以收藏单页。").Style(s.FontSize(12), s.TextColor(t.TextMuted))
 		})
 		return
 	}
 
-	ui.Scroll(c).Grow(1).Padding(12, 16).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.Padding(12, 16)).Children(func() {
 		// Adding a folder: the name goes in a field, then a button.
-		ui.Row(c).Padding(6, 0).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &a.folderNew).Width(180).Placeholder("新收藏夹的名字")
+		ui.Row().Style(s.Padding(6, 0), s.Gap(8), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.folderNew in a *ui.Signal and pass it
+			inputSig1 := strSignal("field:a.folderNew", func() string { return a.folderNew })
+			ui.TextInput(inputSig1).OnChange(func() { a.folderNew = inputSig1.Get() }).Placeholder("新收藏夹的名字").Style(s.Width(180))
 			disabled := strings.TrimSpace(a.folderNew) == ""
-			if ui.Button(c, "新建收藏夹").Disabled(disabled).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.favFolder, a.folderNew, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button("新建收藏夹").Disabled(disabled).OnClick(func() {
+				defer bump()
 				if err := a.shelf.CreateFolder(a.folderNew); err != nil {
 					a.setNotice("新建失败:" + explain(err))
 				} else {
@@ -305,72 +315,83 @@ func (a *App) shelfView(c *ui.Context, t *ui.Theme) {
 					a.setNotice("已新建「" + a.favFolder + "」")
 					a.folderNew = ""
 				}
-				a.win.Update(func() {})
-			}
+				a.win.Update(bump)
+			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(history) > 0 {
-			ui.Text(c, "继续阅读").FontSize(14).Bold().Padding(8, 0)
+			ui.Text("继续阅读").Style(s.FontSize(14), s.FontWeight(s.Bold), s.Padding(8, 0))
 			for _, h := range history {
-				a.historyRow(c, t, h)
+				a.historyRow(t, h)
 			}
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(pictures) > 0 {
-			ui.Textf(c, "图片收藏 · %d 张", len(pictures)).FontSize(14).Bold().Padding(16, 0, 8, 0)
+			ui.Textf("图片收藏 · %d 张", len(pictures)).Style(s.FontSize(14), s.FontWeight(s.Bold), s.Padding(16, 0, 8, 0))
 			for _, p := range pictures {
-				a.pictureRow(c, t, p)
+				a.pictureRow(t, p)
 			}
 		}
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, f := range folders {
-			ui.Row(c).Padding(16, 0, 6, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Padding(16, 0, 6, 0), s.Gap(8), s.Align(s.Center)).Children(func() {
 				if a.renaming == f.Name {
-					ui.TextInput(c, &a.renameTo).Width(180)
-					if ui.Button(c, "确定").Clicked() {
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.renameTo in a *ui.Signal and pass it
+					inputSig2 := strSignal("field:a.renameTo", func() string { return a.renameTo })
+					ui.TextInput(inputSig2).OnChange(func() { a.renameTo = inputSig2.Get() }).Style(s.Width(180))
+					ui.Button("确定").OnClick(func() {
+						defer bump()
 						if err := a.shelf.RenameFolder(f.Name, a.renameTo); err != nil {
 							a.setNotice("重命名失败:" + explain(err))
 						} else {
 							a.renaming = ""
 						}
-						a.win.Update(func() {})
-					}
-					if ui.Button(c, "取消").Clicked() {
+						a.win.Update(bump)
+					})
+					ui.Button("取消").OnClick(func() {
+						defer bump()
 						a.renaming = ""
-						a.win.Update(func() {})
-					}
+						a.win.Update(bump)
+					})
 					return
 				}
-				ui.Textf(c, "%s · %d 部", f.Name, len(f.Items)).FontSize(14).Bold()
-				ui.Spacer(c)
-				if ui.Button(c, "重命名").Clicked() {
+				ui.Textf("%s · %d 部", f.Name, len(f.Items)).Style(s.FontSize(14), s.FontWeight(s.Bold))
+				ui.Spacer()
+				// TODO(mygo 1.0): this handler changes a.renaming, a.renameTo, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				ui.Button("重命名").OnClick(func() {
+					defer bump()
 					a.renaming, a.renameTo = f.Name, f.Name
-					a.win.Update(func() {})
-				}
-				if ui.Button(c, "删除").Clicked() {
+					a.win.Update(bump)
+				})
+				ui.Button("删除").OnClick(func() {
+					defer bump()
 					if err := a.shelf.DeleteFolder(f.Name); err != nil {
 						a.setNotice("删除失败:" + explain(err))
 					} else {
 						a.setNotice("已删除「" + f.Name + "」")
 					}
-					a.win.Update(func() {})
-				}
+					a.win.Update(bump)
+				})
 			})
 			if len(f.Items) == 0 {
-				ui.Text(c, "（空）").FontSize(12).TextColor(t.TextMuted).Padding(6, 0)
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("（空）").Style(s.FontSize(12), s.TextColor(t.TextMuted), s.Padding(6, 0))
 			}
 			for _, it := range f.Items {
-				a.favouriteRow(c, t, f.Name, it)
+				a.favouriteRow(t, f.Name, it)
 			}
 		}
 	})
 }
 
 // historyRow is one reading position: cover, title, chapter, when.
-func (a *App) historyRow(c *ui.Context, t *ui.Theme, h shelf.History) {
+func (a *App) historyRow(t *ui.Theme, h shelf.History) {
 	name := h.Source + "/" + h.ID
 	a.cover(h.Source, h.ID, h.Cover)
-	ui.Row(c).Padding(6, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-		a.shelfThumb(c, t, name)
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, h.Title).SingleLine()
+	ui.Row().Style(s.Padding(6, 0), s.Gap(10), s.Align(s.Center)).Children(func() {
+		a.shelfThumb(t, name)
+		ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.Text(h.Title).Style(s.SingleLine(true))
 			line := h.Chapter
 			if line == "" {
 				line = "第 " + itoa(h.ChapterIndex+1) + " 话"
@@ -381,65 +402,76 @@ func (a *App) historyRow(c *ui.Context, t *ui.Theme, h shelf.History) {
 			if h.Percent > 0 {
 				line += " · " + itoa(h.Percent) + "%"
 			}
-			ui.Textf(c, "%s · %s", line, when(h.Time)).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Textf("%s · %s", line, when(h.Time)).Style(s.FontSize(12), s.TextColor(t.TextMuted), s.SingleLine(true))
 		})
-		ui.Spacer(c)
-		if ui.Button(c, "继续").Clicked() {
+		ui.Spacer()
+		ui.Button("继续").OnClick(func() {
+			defer bump()
 			a.resume(h)
-		}
-		if ui.Button(c, "移除").Clicked() {
+		})
+		ui.Button("移除").OnClick(func() {
+			defer bump()
 			if err := a.shelf.ForgetHistory(h.Source, h.ID); err != nil {
 				a.setNotice("移除失败:" + explain(err))
 				return
 			}
-			a.win.Update(func() {})
-		}
+			a.win.Update(bump)
+		})
 	})
 }
 
 // favouriteRow is one kept comic.
-func (a *App) favouriteRow(c *ui.Context, t *ui.Theme, folder string, it shelf.Comic) {
+func (a *App) favouriteRow(t *ui.Theme, folder string, it shelf.Comic) {
 	name := it.Source + "/" + it.ID
 	a.cover(it.Source, it.ID, it.Cover)
-	ui.Row(c).Padding(6, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-		a.shelfThumb(c, t, name)
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, it.Title).SingleLine()
+	ui.Row().Style(s.Padding(6, 0), s.Gap(10), s.Align(s.Center)).Children(func() {
+		a.shelfThumb(t, name)
+		ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.Text(it.Title).Style(s.SingleLine(true))
 			if it.Author != "" {
-				ui.Text(c, it.Author).FontSize(12).TextColor(t.TextMuted).SingleLine()
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(it.Author).Style(s.FontSize(12), s.TextColor(t.TextMuted), s.SingleLine(true))
 			}
 			// A kept comic may also be a comic being read; the position is
 			// what makes "open" useful rather than a fresh start.
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if line := a.positionLine(it.Source, it.ID); line != "" {
-				ui.Text(c, line).FontSize(12).TextColor(t.TextMuted).SingleLine()
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(line).Style(s.FontSize(12), s.TextColor(t.TextMuted), s.SingleLine(true))
 			}
 		})
-		ui.Spacer(c)
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if names := a.folderNames(); len(names) > 1 {
 			// The control shows the folder a row is in until it is moved.
 			pick := a.movePick[name]
 			if pick == "" {
 				pick = folder
 			}
-			if ui.Select(c, &pick, names).Width(120).Changed() {
-				if _, err := a.shelf.Move(it, pick); err != nil {
+			pickSig := strSignal("shelf-move:"+name, func() string { return pick })
+			keepSignal(pickSig, func() string { return pick })
+			ui.Select(pickSig, names).Style(s.Width(120)).OnChange(func() {
+				if _, err := a.shelf.Move(it, pickSig.Get()); err != nil {
 					a.setNotice("移动失败:" + explain(err))
 				} else {
-					a.movePick[name] = pick
+					a.movePick[name] = pickSig.Get()
 				}
-				a.win.Update(func() {})
-			}
+				a.win.Update(bump)
+			})
 		}
-		if ui.Button(c, "打开").Clicked() {
+		ui.Button("打开").OnClick(func() {
+			defer bump()
 			a.openShelfComic(it)
-		}
-		if ui.Button(c, "取消收藏").Clicked() {
+		})
+		ui.Button("取消收藏").OnClick(func() {
+			defer bump()
 			if err := a.shelf.Remove(folder, it.Source, it.ID); err != nil {
 				a.setNotice("取消收藏失败:" + explain(err))
 				return
 			}
-			a.win.Update(func() {})
-		}
+			a.win.Update(bump)
+		})
 	})
 }
 
@@ -469,49 +501,57 @@ func (a *App) positionLine(source, id string) string {
 
 // pictureRow is one kept page: its thumbnail, where it came from, and a way
 // back to it.
-func (a *App) pictureRow(c *ui.Context, t *ui.Theme, p shelf.ImageFavourite) {
+func (a *App) pictureRow(t *ui.Theme, p shelf.ImageFavourite) {
 	name := pageName(p.Source, p.URL)
 	a.pageImage(p.Source, p.ComicID, p.ChapterID, p.URL)
-	ui.Row(c).Padding(6, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Width(44).Height(60).Radius(4).Background(t.Surface).Clip().Children(func() {
+	ui.Row().Style(s.Padding(6, 0), s.Gap(10), s.Align(s.Center)).Children(func() {
+		// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(44), s.Height(60), s.Radius(4), s.Background(t.Surface), s.Overflow(s.Clip)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if b := a.bitmap(name); b != nil {
-				ui.Image(c, b).Fit(ui.Cover).Fill()
+				ui.Image(func() ui.ImageSource { return b }).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 			}
 		})
-		ui.Column(c).Gap(2).Children(func() {
+		ui.Column().Style(s.Gap(2)).Children(func() {
 			title := p.ComicTitle
 			if title == "" {
 				title = p.ComicID
 			}
-			ui.Text(c, title).SingleLine()
+			ui.Text(title).Style(s.SingleLine(true))
 			line := p.ChapterName
 			if line == "" {
 				line = "第 " + itoa(p.ChapterIndex+1) + " 话"
 			}
-			ui.Textf(c, "%s · 第 %d 页", line, p.Page).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Textf("%s · 第 %d 页", line, p.Page).Style(s.FontSize(12), s.TextColor(t.TextMuted), s.SingleLine(true))
 		})
-		ui.Spacer(c)
-		if ui.Button(c, "回到这一话").Clicked() {
+		ui.Spacer()
+		// TODO(mygo 1.0): this handler changes a.resumeChapter, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		ui.Button("回到这一话").OnClick(func() {
+			defer bump()
 			a.mu.Lock()
 			a.resumeChapter = p.ChapterIndex
 			a.mu.Unlock()
 			a.openShelfComic(shelf.Comic{Source: p.Source, ID: p.ComicID, Title: p.ComicTitle})
-		}
-		if ui.Button(c, "移除").Clicked() {
+		})
+		ui.Button("移除").OnClick(func() {
+			defer bump()
 			if err := a.shelf.ForgetPage(p.Source, p.ComicID, p.URL); err != nil {
 				a.setNotice("移除失败:" + explain(err))
 				return
 			}
-			a.win.Update(func() {})
-		}
+			a.win.Update(bump)
+		})
 	})
 }
 
 // shelfThumb draws a cover at list size, or an empty frame while it loads.
-func (a *App) shelfThumb(c *ui.Context, t *ui.Theme, name string) {
-	ui.Box(c).Width(44).Height(60).Radius(4).Background(t.Surface).Clip().Children(func() {
+func (a *App) shelfThumb(t *ui.Theme, name string) {
+	// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Width(44), s.Height(60), s.Radius(4), s.Background(t.Surface), s.Overflow(s.Clip)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if b := a.bitmap(name); b != nil {
-			ui.Image(c, b).Fit(ui.Cover).Fill()
+			ui.Image(func() ui.ImageSource { return b }).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 		}
 	})
 }
@@ -540,7 +580,7 @@ func (a *App) openShelfComic(it shelf.Comic) {
 
 // recentSearches shows what was searched before as chips that search again.
 // It is only drawn on the empty results screen, so results keep the room.
-func (a *App) recentSearches(c *ui.Context, t *ui.Theme) {
+func (a *App) recentSearches(t *ui.Theme) {
 	if a.searches == nil {
 		return
 	}
@@ -548,24 +588,29 @@ func (a *App) recentSearches(c *ui.Context, t *ui.Theme) {
 	if len(items) == 0 {
 		return
 	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "最近搜索").FontSize(12).TextColor(t.TextMuted)
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("最近搜索").Style(s.FontSize(12), s.TextColor(t.TextMuted))
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, q := range items {
 			query := q
-			if ui.Button(c, query).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.query, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(query).OnClick(func() {
+				defer bump()
 				a.mu.Lock()
 				a.query = query
 				a.mu.Unlock()
 				a.startSearch()
-			}
+			})
 		}
-		if ui.Button(c, "清空").Clicked() {
+		ui.Button("清空").OnClick(func() {
+			defer bump()
 			if err := a.searches.Clear(); err != nil {
 				a.setNotice("清空失败:" + explain(err))
 				return
 			}
-			a.win.Update(func() {})
-		}
+			a.win.Update(bump)
+		})
 	})
 }
 

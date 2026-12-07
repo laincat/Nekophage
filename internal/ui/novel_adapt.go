@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/adapt"
 	"github.com/laincat/nekophage/internal/core"
@@ -590,7 +591,7 @@ func (p *novelPanel) prefetchPanelImages(ws *adapt.Workspace, chapterID string) 
 	}
 }
 
-func (p *novelPanel) adaptView(c *ui.Context) {
+func (p *novelPanel) adaptView() {
 	chapter, ok := p.currentAdaptChapter()
 	if !ok {
 		p.closeAdapt()
@@ -598,7 +599,6 @@ func (p *novelPanel) adaptView(c *ui.Context) {
 	}
 	s := &p.adapt
 	s.ensureImageCache()
-	t := c.Theme()
 
 	var snap adapt.ChapterSnapshot
 	var sb *core.AdaptStoryboard
@@ -622,161 +622,211 @@ func (p *novelPanel) adaptView(c *ui.Context) {
 	}
 
 	// Header row
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "返回阅读").Clicked() {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Button("返回阅读").OnClick(func() {
+			defer bump()
 			p.closeAdapt()
-			return
-		}
-		ui.Text(c, fmt.Sprintf("静态漫画改编 · %s", chapterTitle(chapter, p.chapter))).FontSize(16).Bold().SingleLine().Grow(1)
-		ui.Text(c, displayPhase.Label()).FontSize(12).TextColor(t.TextMuted)
+			bump()
+		})
+		ui.Textf("静态漫画改编 · %s", chapterTitle(chapter, p.chapter)).Style(style.FontSize(16), style.FontWeight(style.Bold), style.SingleLine(true), style.Grow(1))
+		ui.Text(displayPhase.Label()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 	})
 	if p.screen != novelAdapt {
 		return
 	}
 
 	// Usage & budget bar
-	ui.Text(c, formatUsageSummary(usage, budget)).FontSize(12).TextColor(t.TextMuted).Selectable()
+	ui.Text(formatUsageSummary(usage, budget)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted)).Selectable()
 
 	// Status / error / content block / budget banners
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if s.running {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, s.busyText).FontSize(12).TextColor(t.TextMuted)
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			ui.Text(s.busyText).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if s.contentBlocked && s.errText != "" {
-		ui.Text(c, "内容策略拦截："+s.errText).TextColor(t.Danger).Selectable()
+		ui.Text("内容策略拦截：" + s.errText).Style(style.TextColor(style.Palette.Danger)).Selectable()
 	} else if s.errText != "" {
-		ui.Text(c, s.errText).TextColor(t.Danger).Selectable()
+		ui.Text(s.errText).Style(style.TextColor(style.Palette.Danger)).Selectable()
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if s.notice != "" {
-		ui.Text(c, s.notice).TextColor(t.TextMuted).Selectable()
+		ui.Text(s.notice).Style(style.TextColor(style.Palette.TextMuted)).Selectable()
 	}
 
 	// Action bar
-	ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
 		adaptLabel := "生成分镜"
 		if cp != nil {
 			adaptLabel = "继续生成分镜"
 		}
-		if ui.PrimaryButton(c, adaptLabel).Disabled(s.running).Clicked() {
+		ui.PrimaryButton(adaptLabel).Disabled(s.running).OnClick(func() {
+			defer bump()
 			p.startAdapt(false)
-		}
+		})
 		if sb != nil || cp != nil {
-			if ui.Button(c, "重新生成分镜").Disabled(s.running).Clicked() {
+			ui.Button("重新生成分镜").Disabled(s.running).OnClick(func() {
+				defer bump()
 				p.startAdapt(true)
-			}
+			})
 		}
-		if ui.Button(c, "渲染整章").Disabled(s.running || sb == nil).Clicked() {
+		ui.Button("渲染整章").Disabled(s.running || sb == nil).OnClick(func() {
+			defer bump()
 			p.startRenderStoryboard(false)
-		}
-		if ui.Button(c, "取消").Disabled(!s.running).Clicked() {
+		})
+		ui.Button("取消").Disabled(!s.running).OnClick(func() {
+			defer bump()
 			p.cancelAdapt()
-		}
+		})
 		cfgLabel := "展开设置"
 		if s.showConfig {
 			cfgLabel = "收起设置"
 		}
-		if ui.Button(c, cfgLabel).Clicked() {
+		// TODO(mygo 1.0): this handler changes s.showConfig, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		ui.Button(cfgLabel).OnClick(func() {
+			defer bump()
 			s.showConfig = !s.showConfig
-		}
+		})
 	})
 
 	if s.showConfig {
-		p.adaptConfigView(c)
+		p.adaptConfigView()
 	}
 
 	// Tab selector
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		if s.tab == adaptTabStoryboard {
-			ui.PrimaryButton(c, "分镜与画面")
-		} else if ui.Button(c, "分镜与画面").Clicked() {
-			s.tab = adaptTabStoryboard
+			ui.PrimaryButton("分镜与画面")
+		} else {
+			ui.Button("分镜与画面").OnClick(func() {
+				defer bump()
+				s.tab = adaptTabStoryboard
+				bump()
+			})
 		}
 		charLabel := fmt.Sprintf("角色设定表 (%d)", len(chars))
 		if s.tab == adaptTabCharacters {
-			ui.PrimaryButton(c, charLabel)
-		} else if ui.Button(c, charLabel).Clicked() {
-			s.tab = adaptTabCharacters
+			ui.PrimaryButton(charLabel)
+		} else {
+			ui.Button(charLabel).OnClick(func() {
+				defer bump()
+				s.tab = adaptTabCharacters
+				bump()
+			})
 		}
 	})
 
 	// Content body
-	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Gap(10).Children(func() {
+	ui.ScrollView().Style(style.Grow(1)).Children(func() {
+		ui.Column().Style(style.Gap(10)).Children(func() {
 			if s.tab == adaptTabCharacters {
-				p.adaptCharactersView(c, chars)
+				p.adaptCharactersView(chars)
 				return
 			}
-			p.adaptStoryboardView(c, sb, cp)
+			p.adaptStoryboardView(sb, cp)
 		})
 	})
 }
 
-func (p *novelPanel) adaptConfigView(c *ui.Context) {
+func (p *novelPanel) adaptConfigView() {
 	s := &p.adapt
-	ui.Column(c).Gap(6).Padding(8).Children(func() {
-		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+	ui.Column().Style(style.Gap(6), style.Padding(8)).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
 			textModes := []string{"本机 Magpie", "标准 API"}
 			selectedMode := textModes[0]
 			if s.settings.TextMode == adapt.TextModeAPI {
 				selectedMode = textModes[1]
 			}
-			if ui.Select(c, &selectedMode, textModes).Width(140).Label("文本模型").Changed() {
-				if selectedMode == textModes[1] {
+			modeSig := strSignal("adapt-text-mode", func() string { return selectedMode })
+			keepSignal(modeSig, func() string { return selectedMode })
+			ui.Select(modeSig, textModes).Style(style.Width(140)).Label("文本模型").OnChange(func() {
+				if modeSig.Get() == textModes[1] {
 					s.settings.TextMode = adapt.TextModeAPI
 				} else {
 					s.settings.TextMode = adapt.TextModeMagpie
 				}
-			}
+				bump()
+			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if s.settings.TextMode == adapt.TextModeAPI {
 				protos := []string{"chat", "responses", "messages"}
 				protoSel := string(s.settings.TextProtocol)
 				if protoSel == "" {
 					protoSel = "chat"
 				}
-				if ui.Select(c, &protoSel, protos).Width(115).Changed() {
-					s.settings.TextProtocol = core.AIProtocol(protoSel)
-				}
-				ui.TextInput(c, &s.settings.TextBaseURL).Placeholder("文本 API BaseURL").Width(200)
-				ui.TextInput(c, &s.settings.TextModel).Placeholder("文本模型").Width(140)
-				ui.TextInput(c, &s.textAPIKey).Placeholder("文本 API Key（仅内存）").Password().Width(160)
+				protoSig := strSignal("adapt-proto", func() string { return protoSel })
+				keepSignal(protoSig, func() string { return protoSel })
+				ui.Select(protoSig, protos).Style(style.Width(115)).OnChange(func() {
+					s.settings.TextProtocol = core.AIProtocol(protoSig.Get())
+				})
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.settings.TextBaseURL in a *ui.Signal and pass it
+				inputSig1 := strSignal("field:s.settings.TextBaseURL", func() string { return s.settings.TextBaseURL })
+				ui.TextInput(inputSig1).OnChange(func() { s.settings.TextBaseURL = inputSig1.Get() }).Placeholder("文本 API BaseURL").Style(style.Width(200))
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.settings.TextModel in a *ui.Signal and pass it
+				inputSig2 := strSignal("field:s.settings.TextModel", func() string { return s.settings.TextModel })
+				ui.TextInput(inputSig2).OnChange(func() { s.settings.TextModel = inputSig2.Get() }).Placeholder("文本模型").Style(style.Width(140))
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.textAPIKey in a *ui.Signal and pass it
+				inputSig3 := strSignal("field:s.textAPIKey", func() string { return s.textAPIKey })
+				ui.TextInput(inputSig3).OnChange(func() { s.textAPIKey = inputSig3.Get() }).Placeholder("文本 API Key（仅内存）").Password(true).Style(style.Width(160))
 			} else {
-				ui.TextInput(c, &s.settings.MagpieModel).Placeholder("Magpie 模型/路由组（留空用档位）").Width(240)
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.settings.MagpieModel in a *ui.Signal and pass it
+				inputSig4 := strSignal("field:s.settings.MagpieModel", func() string { return s.settings.MagpieModel })
+				ui.TextInput(inputSig4).OnChange(func() { s.settings.MagpieModel = inputSig4.Get() }).Placeholder("Magpie 模型/路由组（留空用档位）").Style(style.Width(240))
 			}
 		})
 
-		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
 			providers := []string{"gemini", "openai"}
 			provSel := string(s.settings.ImageProvider)
 			if provSel == "" {
 				provSel = "gemini"
 			}
-			if ui.Select(c, &provSel, providers).Width(110).Label("生图").Changed() {
-				s.settings.ImageProvider = core.AdaptImageProvider(provSel)
-			}
-			ui.TextInput(c, &s.settings.ImageBaseURL).Placeholder("生图 BaseURL（可选）").Width(180)
-			ui.TextInput(c, &s.settings.ImageModel).Placeholder("生图模型").Width(150)
-			ui.TextInput(c, &s.imageAPIKey).Placeholder("生图 API Key（仅内存）").Password().Width(160)
+			provSig := strSignal("adapt-image-provider", func() string { return provSel })
+			keepSignal(provSig, func() string { return provSel })
+			ui.Select(provSig, providers).Style(style.Width(110)).Label("生图").OnChange(func() {
+				s.settings.ImageProvider = core.AdaptImageProvider(provSig.Get())
+			})
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.settings.ImageBaseURL in a *ui.Signal and pass it
+			inputSig5 := strSignal("field:s.settings.ImageBaseURL", func() string { return s.settings.ImageBaseURL })
+			ui.TextInput(inputSig5).OnChange(func() { s.settings.ImageBaseURL = inputSig5.Get() }).Placeholder("生图 BaseURL（可选）").Style(style.Width(180))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.settings.ImageModel in a *ui.Signal and pass it
+			inputSig6 := strSignal("field:s.settings.ImageModel", func() string { return s.settings.ImageModel })
+			ui.TextInput(inputSig6).OnChange(func() { s.settings.ImageModel = inputSig6.Get() }).Placeholder("生图模型").Style(style.Width(150))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.imageAPIKey in a *ui.Signal and pass it
+			inputSig7 := strSignal("field:s.imageAPIKey", func() string { return s.imageAPIKey })
+			ui.TextInput(inputSig7).OnChange(func() { s.imageAPIKey = inputSig7.Get() }).Placeholder("生图 API Key（仅内存）").Password(true).Style(style.Width(160))
 		})
 
-		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &s.styleRefPath).Placeholder("本地画风参考图路径（可选）").Width(220)
-			ui.TextInput(c, &s.settings.StyleNotes).Placeholder("画风备注（可选）").Width(180)
-			ui.TextInput(c, &s.maxCallsText).Placeholder("最大文本次数").Width(100)
-			ui.TextInput(c, &s.maxImageCallsText).Placeholder("最大生图次数").Width(100)
-			ui.TextInput(c, &s.maxTotalTokensText).Placeholder("最大总Token").Width(100)
+		ui.Row().Style(style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.styleRefPath in a *ui.Signal and pass it
+			inputSig8 := strSignal("field:s.styleRefPath", func() string { return s.styleRefPath })
+			ui.TextInput(inputSig8).OnChange(func() { s.styleRefPath = inputSig8.Get() }).Placeholder("本地画风参考图路径（可选）").Style(style.Width(220))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.settings.StyleNotes in a *ui.Signal and pass it
+			inputSig9 := strSignal("field:s.settings.StyleNotes", func() string { return s.settings.StyleNotes })
+			ui.TextInput(inputSig9).OnChange(func() { s.settings.StyleNotes = inputSig9.Get() }).Placeholder("画风备注（可选）").Style(style.Width(180))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.maxCallsText in a *ui.Signal and pass it
+			inputSig10 := strSignal("field:s.maxCallsText", func() string { return s.maxCallsText })
+			ui.TextInput(inputSig10).OnChange(func() { s.maxCallsText = inputSig10.Get() }).Placeholder("最大文本次数").Style(style.Width(100))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.maxImageCallsText in a *ui.Signal and pass it
+			inputSig11 := strSignal("field:s.maxImageCallsText", func() string { return s.maxImageCallsText })
+			ui.TextInput(inputSig11).OnChange(func() { s.maxImageCallsText = inputSig11.Get() }).Placeholder("最大生图次数").Style(style.Width(100))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.maxTotalTokensText in a *ui.Signal and pass it
+			inputSig12 := strSignal("field:s.maxTotalTokensText", func() string { return s.maxTotalTokensText })
+			ui.TextInput(inputSig12).OnChange(func() { s.maxTotalTokensText = inputSig12.Get() }).Placeholder("最大总Token").Style(style.Width(100))
 		})
 	})
 }
 
-func (p *novelPanel) adaptCharactersView(c *ui.Context, chars []core.AdaptCharacter) {
+func (p *novelPanel) adaptCharactersView(chars []core.AdaptCharacter) {
 	if len(chars) == 0 {
-		ui.Text(c, "尚无角色设定表。生成分镜后会自动汇总跨章角色外貌与服装。")
+		ui.Text("尚无角色设定表。生成分镜后会自动汇总跨章角色外貌与服装。")
 		return
 	}
 	for ci, ch := range chars {
-		ui.Column(c).Key(fmt.Sprintf("char:%d:%s", ci, ch.ID)).Gap(2).Padding(6).Children(func() {
+		ui.Column().Key(fmt.Sprintf("char:%d:%s", ci, ch.ID)).Style(style.Gap(2), style.Padding(6)).Children(func() {
 			header := ch.Name
 			if ch.ID != "" {
 				header += " (" + ch.ID + ")"
@@ -784,89 +834,92 @@ func (p *novelPanel) adaptCharactersView(c *ui.Context, chars []core.AdaptCharac
 			if len(ch.Aliases) > 0 {
 				header += " · 别名：" + strings.Join(ch.Aliases, " / ")
 			}
-			ui.Text(c, header).Bold().Selectable()
+			ui.Text(header).Style(style.FontWeight(style.Bold)).Selectable()
 			if ch.Appearance != "" {
-				ui.Text(c, "外貌："+ch.Appearance).FontSize(12).Selectable()
+				ui.Text("外貌：" + ch.Appearance).Style(style.FontSize(12)).Selectable()
 			}
 			if ch.Outfit != "" {
-				ui.Text(c, "服装："+ch.Outfit).FontSize(12).Selectable()
+				ui.Text("服装：" + ch.Outfit).Style(style.FontSize(12)).Selectable()
 			}
 			if len(ch.Traits) > 0 {
-				ui.Text(c, "特征："+strings.Join(ch.Traits, "、")).FontSize(12).Selectable()
+				ui.Text("特征：" + strings.Join(ch.Traits, "、")).Style(style.FontSize(12)).Selectable()
 			}
 		})
 	}
 }
 
-func (p *novelPanel) adaptStoryboardView(c *ui.Context, sb *core.AdaptStoryboard, cp *core.AdaptCheckpoint) {
+func (p *novelPanel) adaptStoryboardView(sb *core.AdaptStoryboard, cp *core.AdaptCheckpoint) {
 	s := &p.adapt
-	t := c.Theme()
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if cp != nil {
-		ui.Textf(c, "多段断点进度：已完成 %d / %d 段，可点击“继续生成分镜”断点续跑。", cp.CompletedChunks, cp.TotalChunks).TextColor(t.TextMuted).Selectable()
+		ui.Textf("多段断点进度：已完成 %d / %d 段，可点击“继续生成分镜”断点续跑。", cp.CompletedChunks, cp.TotalChunks).Style(style.TextColor(style.Palette.TextMuted)).Selectable()
 		if sb == nil && cp.Storyboard != nil {
 			sb = cp.Storyboard
 		}
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if sb == nil || len(sb.Scenes) == 0 {
-		ui.Text(c, "尚未生成本章分镜。点击“生成分镜”开始将当前章节改编为静态漫画分镜。")
+		ui.Text("尚未生成本章分镜。点击“生成分镜”开始将当前章节改编为静态漫画分镜。")
 		return
 	}
 
 	canRender := cp == nil && !s.running
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for si, sc := range sb.Scenes {
 		scene := sc
-		ui.Column(c).Key(fmt.Sprintf("scene:%d:%s", si, scene.ID)).Gap(6).Padding(6).Children(func() {
+		ui.Column().Key(fmt.Sprintf("scene:%d:%s", si, scene.ID)).Style(style.Gap(6), style.Padding(6)).Children(func() {
 			heading := fmt.Sprintf("场景 %s · %s", scene.ID, scene.Setting)
 			if scene.Mood != "" {
 				heading += "（" + scene.Mood + "）"
 			}
-			ui.Text(c, heading).FontSize(15).Bold().Selectable()
+			ui.Text(heading).Style(style.FontSize(15), style.FontWeight(style.Bold)).Selectable()
 
 			for pi, pnl := range scene.Panels {
 				panel := pnl
-				ui.Column(c).Key(fmt.Sprintf("panel:%d:%d:%s", si, pi, panel.ID)).Gap(4).Padding(6).Children(func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, fmt.Sprintf("%s · %s · %s", panel.ID, panel.Shot, panelStatusLabel(panel.ImageStatus, panel.ImageError))).Bold().Grow(1)
+				ui.Column().Key(fmt.Sprintf("panel:%d:%d:%s", si, pi, panel.ID)).Style(style.Gap(4), style.Padding(6)).Children(func() {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Textf("%s · %s · %s", panel.ID, panel.Shot, panelStatusLabel(panel.ImageStatus, panel.ImageError)).Style(style.FontWeight(style.Bold), style.Grow(1))
 						btnLabel := "渲染 " + panel.ID
 						force := false
 						if panel.ImageStatus == core.AdaptImageDone {
 							btnLabel = "重画 " + panel.ID
 							force = true
 						}
-						if ui.Button(c, btnLabel).Key(fmt.Sprintf("btn:%d:%d:%s", si, pi, panel.ID)).Disabled(!canRender).Clicked() {
+						ui.Button(btnLabel).Key(fmt.Sprintf("btn:%d:%d:%s", si, pi, panel.ID)).Disabled(!canRender).OnClick(func() {
+							defer bump()
 							p.startRenderPanel(scene.ID, panel.ID, force)
-						}
+						})
 					})
 					if panel.Action != "" {
-						ui.Text(c, "动作："+panel.Action).FontSize(13).Selectable()
+						ui.Text("动作：" + panel.Action).Style(style.FontSize(13)).Selectable()
 					}
 					if len(panel.Characters) > 0 {
-						ui.Text(c, "角色："+strings.Join(panel.Characters, "、")).FontSize(12).TextColor(t.TextMuted).Selectable()
+						ui.Text("角色："+strings.Join(panel.Characters, "、")).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted)).Selectable()
 					}
 					for di, dlg := range panel.Dialogues {
 						line := dlg.Text
 						if dlg.Speaker != "" {
 							line = dlg.Speaker + "：" + line
 						}
-						ui.Text(c, line).Key(fmt.Sprintf("dlg:%d:%d:%d", si, pi, di)).FontSize(12).Selectable()
+						ui.Text(line).Key(fmt.Sprintf("dlg:%d:%d:%d", si, pi, di)).Style(style.FontSize(12)).Selectable()
 					}
 					if panel.Prompt != "" {
-						ui.Text(c, "画面提示词："+panel.Prompt).FontSize(12).TextColor(t.TextMuted).Selectable()
+						ui.Text("画面提示词："+panel.Prompt).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted)).Selectable()
 					}
 					if panel.ImageError != "" {
 						prefix := "渲染失败："
 						if adapt.IsContentBlockedText(panel.ImageError) {
 							prefix = "内容策略拦截（未自动重试）："
 						}
-						ui.Text(c, prefix+panel.ImageError).FontSize(12).TextColor(t.Danger).Selectable()
+						ui.Text(prefix+panel.ImageError).Style(style.FontSize(12), style.TextColor(style.Palette.Danger)).Selectable()
 					}
 					if panel.ImageRefID != "" {
 						cacheKey := panelImageCacheKey(s.imageEpoch, panel.ImageRefID)
 						if bmp := s.panelImages.decoded(cacheKey); bmp != nil {
-							ui.Image(c, bmp).Fit(ui.Contain).Width(240).Height(320).Radius(6)
+							ui.Image(func() ui.ImageSource { return bmp }).Fit(ui.Contain).Style(style.Width(240), style.Height(320), style.Radius(6))
 						} else {
-							ui.Text(c, "本地格图："+panel.ImageRefID).FontSize(12).TextColor(t.TextMuted).Selectable()
+							ui.Text("本地格图："+panel.ImageRefID).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted)).Selectable()
 						}
 					}
 				})

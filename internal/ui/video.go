@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/player"
 	"github.com/laincat/nekophage/internal/shelf"
@@ -59,7 +60,7 @@ func (a *App) videoSources() []plugin.Record {
 func (a *App) openVideo() {
 	if a.videoWin == nil || a.videoWin.IsDestroyed() {
 		window := mygo.NewWindow(mygo.WindowOptions{
-			Title: "视频", Width: 860, Height: 720, Content: ui.View(a.videoView),
+			Title: "视频", Width: 860, Height: 720, Content: ui.View(rerender(a.videoView)),
 		})
 		a.mu.Lock()
 		a.videoWin = window
@@ -72,25 +73,26 @@ func (a *App) openVideo() {
 	a.videoWin.Focus()
 }
 
-func (a *App) videoView(c *ui.Context) {
-	t := c.Theme()
+func (a *App) videoView() {
 	a.mu.Lock()
 	state := a.video
 	sources := a.videoSources()
 	a.mu.Unlock()
 
-	ui.Column(c).Fill().Children(func() {
-		ui.Column(c).Padding(16).Gap(8).Children(func() {
-			ui.Text(c, "视频").FontSize(16).Bold()
-			ui.Text(c, "选择视频源，搜索后打开详情，选择线路和剧集播放。").FontSize(12).TextColor(t.TextMuted)
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Column().Style(style.Padding(16), style.Gap(8)).Children(func() {
+			ui.Text("视频").Style(style.FontSize(16), style.FontWeight(style.Bold))
+			ui.Text("选择视频源，搜索后打开详情，选择线路和剧集播放。").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(sources) == 0 {
-				ui.Text(c, "还没有可用的视频源。在「源管理」选择视频源或 Kazumi 规则,从链接或文件安装。").FontSize(12).TextColor(t.TextMuted)
+				ui.Text("还没有可用的视频源。在「源管理」选择视频源或 Kazumi 规则,从链接或文件安装。").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			}
 			labels := make([]string, len(sources))
 			for i, s := range sources {
 				labels[i] = s.Name
 			}
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(sources) > 0 {
 					sel := labels[0]
 					if state.key != "" {
@@ -100,67 +102,85 @@ func (a *App) videoView(c *ui.Context) {
 							}
 						}
 					}
-					if ui.Select(c, &sel, labels).Width(220).Label("视频源").Changed() {
-						if indexOfOption(labels, sel) >= 0 {
+					selSig := strSignal("video-source", func() string { return sel })
+					keepSignal(selSig, func() string { return sel })
+					ui.Select(selSig, labels).Style(style.Width(220)).Label("视频源").OnChange(func() {
+						if i := indexOfOption(labels, selSig.Get()); i >= 0 {
 							a.mu.Lock()
-							a.selectVideoSourceLocked(sources[indexOfOption(labels, sel)].Key)
+							a.selectVideoSourceLocked(sources[i].Key)
 							a.mu.Unlock()
 							a.refreshVideoViews()
+							a.win.Update(bump)
 						}
-					}
+					})
 				}
-				if ui.SearchField(c, &a.video.query).Width(280).Submitted() {
+				videoQuerySig := strSignal("video-query", func() string { return a.video.query })
+				ui.SearchField(videoQuerySig).OnChange(func() {
+					a.video.query = videoQuerySig.Get()
+				}).OnSubmit(func() {
+					defer bump()
 					a.videoSearch()
-				}
-				if ui.Button(c, "搜索").Disabled(len(sources) == 0).Clicked() {
+				}).Style(style.Width(280))
+
+				ui.Button("搜索").Disabled(len(sources) == 0).OnClick(func() {
+					defer bump()
 					a.videoSearch()
-				}
-				if ui.Button(c, "更多").Disabled(state.busy != "" || state.next == "").Clicked() {
+				})
+				ui.Button("更多").Disabled(state.busy != "" || state.next == "").OnClick(func() {
+					defer bump()
 					a.videoMore()
-				}
+				})
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if state.busy != "" {
-				ui.Text(c, state.busy).FontSize(12).TextColor(t.TextMuted)
+				ui.Text(state.busy).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if state.errText != "" {
-				ui.Text(c, state.errText).FontSize(12).TextColor(ui.RGB(224, 49, 49)).Selectable()
+				ui.Text(state.errText).Style(style.FontSize(12), style.TextColor(style.RGB(224, 49, 49))).Selectable()
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if state.notice != "" {
-				ui.Text(c, state.notice).FontSize(12).TextColor(t.TextMuted)
+				ui.Text(state.notice).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.shelf != nil && len(a.shelf.VideoHistory(5)) > 0 {
-				ui.Text(c, "继续观看").FontSize(13).Bold()
+				ui.Text("继续观看").Style(style.FontSize(13), style.FontWeight(style.Bold))
 				for _, entry := range a.shelf.VideoHistory(5) {
 					entry := entry
 					label := entry.Title
 					if entry.EpisodeName != "" {
 						label += " · " + entry.EpisodeName
 					}
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						if ui.Button(c, label).Clicked() {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Button(label).OnClick(func() {
+							defer bump()
 							a.videoResume(entry)
-						}
-						ui.Text(c, progressText(entry.Position, entry.Duration)).FontSize(11).TextColor(t.TextMuted)
+						})
+						ui.Text(progressText(entry.Position, entry.Duration)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 					})
 				}
 			}
 		})
-		ui.Divider(c)
-		ui.Scroll(c).Grow(1).Padding(12, 16).Children(func() {
+		ui.Divider()
+		ui.ScrollView().Style(style.Grow(1), style.Padding(12, 16)).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, item := range state.results {
 				item := item
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 					label := item.Title
 					if item.Subtitle != "" {
 						label += "  " + item.Subtitle
 					}
-					if ui.Button(c, label).Clicked() {
+					ui.Button(label).OnClick(func() {
+						defer bump()
 						a.openVideoDetails(item)
-					}
+					})
 				})
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(state.results) == 0 && state.busy == "" && state.errText == "" {
-				ui.Text(c, "搜索结果会显示在这里。").FontSize(12).TextColor(t.TextMuted)
+				ui.Text("搜索结果会显示在这里。").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			}
 		})
 	})
@@ -194,32 +214,35 @@ func twoDigits(v int) string {
 	return strconv.Itoa(v)
 }
 
-func (a *App) videoDetailView(c *ui.Context) {
-	t := c.Theme()
+func (a *App) videoDetailView() {
 	a.mu.Lock()
 	state := a.video
 	a.mu.Unlock()
 	item, details := state.selected, state.details
 
-	ui.Column(c).Fill().Children(func() {
-		ui.Column(c).Padding(16).Gap(8).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Column().Style(style.Padding(16), style.Gap(8)).Children(func() {
 			title := "视频详情"
 			if item != nil {
 				title = item.Title
 			}
-			ui.Text(c, title).FontSize(16).Bold()
+			ui.Text(title).Style(style.FontSize(16), style.FontWeight(style.Bold))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if details != nil && details.Description != "" {
-				ui.Text(c, details.Description).FontSize(12).TextColor(t.TextMuted).MaxLines(3)
+				ui.Text(details.Description).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.MaxLines(3))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if state.detailBusy != "" {
-				ui.Text(c, state.detailBusy).FontSize(12).TextColor(t.TextMuted)
+				ui.Text(state.detailBusy).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if state.detailErr != "" {
-				ui.Text(c, state.detailErr).FontSize(12).TextColor(ui.RGB(224, 49, 49)).Selectable()
+				ui.Text(state.detailErr).Style(style.FontSize(12), style.TextColor(style.RGB(224, 49, 49))).Selectable()
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if details == nil || len(details.Lines) == 0 {
 				if state.detailBusy == "" && state.detailErr == "" {
-					ui.Text(c, "这个视频没有可播放的线路。").FontSize(12).TextColor(t.TextMuted)
+					ui.Text("这个视频没有可播放的线路。").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 				}
 				return
 			}
@@ -231,28 +254,32 @@ func (a *App) videoDetailView(c *ui.Context) {
 					names[i] = "线路 " + strconv.Itoa(i+1)
 				}
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(names) > 1 {
 				sel := names[0]
 				if state.line >= 0 && state.line < len(names) {
 					sel = names[state.line]
 				}
-				if ui.Select(c, &sel, names).Width(220).Label("线路").Changed() {
-					if index := indexOfOption(names, sel); index >= 0 {
+				lineSig := strSignal("video-line", func() string { return sel })
+				keepSignal(lineSig, func() string { return sel })
+				ui.Select(lineSig, names).Style(style.Width(220)).Label("线路").OnChange(func() {
+					if index := indexOfOption(names, lineSig.Get()); index >= 0 {
 						a.mu.Lock()
 						a.videoPlayGen.next()
 						a.video.line, a.video.detailBusy = index, ""
 						a.mu.Unlock()
-						a.detailWin.Update(func() {})
+						a.detailWin.Update(bump)
 					}
-				}
+				})
 			}
 		})
-		ui.Divider(c)
-		ui.Scroll(c).Grow(1).Padding(12, 16).Children(func() {
+		ui.Divider()
+		ui.ScrollView().Style(style.Grow(1), style.Padding(12, 16)).Children(func() {
 			if details == nil || len(details.Lines) == 0 {
 				return
 			}
 			line := details.Lines[clampIndex(state.line, len(details.Lines))]
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, episode := range line.Episodes {
 				i, episode := i, episode
 				name := episode.Title
@@ -267,10 +294,11 @@ func (a *App) videoDetailView(c *ui.Context) {
 						label += "  · " + clockText(saved.Position)
 					}
 				}
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if ui.Button(c, label).Clicked() {
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Button(label).OnClick(func() {
+						defer bump()
 						a.playVideo(i)
-					}
+					})
 				})
 			}
 		})
@@ -312,7 +340,7 @@ func (a *App) openPlayer(play *video.Play, meta player.Meta, title string, start
 	}
 	if a.playerWin == nil {
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title: "播放", Width: 1000, Height: 640, Content: ui.View(a.playerView_),
+			Title: "播放", Width: 1000, Height: 640, Content: ui.View(rerender(a.playerView_)),
 		})
 		view, err := win.NewWebView(mygo.WebViewOptions{
 			URL: "about:blank", Page: mygo.PageOptions{Session: a.dev.WebSession},
@@ -361,16 +389,17 @@ func (a *App) openPlayer(play *video.Play, meta player.Meta, title string, start
 }
 
 // playerView_ draws the player window's toolbar; the WebView fills the rest.
-func (a *App) playerView_(c *ui.Context) {
-	t := c.Theme()
+func (a *App) playerView_() {
 	a.mu.Lock()
 	title := a.video.playing
 	hasSession := a.playerSess != nil
 	a.mu.Unlock()
-	ui.Column(c).Fill().Children(func() {
-		ui.Row(c).Padding(8, 12).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).FontSize(13).TextColor(t.TextMuted).SingleLine().Grow(1)
-			if ui.Button(c, "关闭播放").Disabled(!hasSession).Clicked() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Row().Style(style.Padding(8, 12), style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Text(title).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1))
+			// TODO(mygo 1.0): this handler changes a.playerSess, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button("关闭播放").Disabled(!hasSession).OnClick(func() {
+				defer bump()
 				if session := a.playerSess; session != nil {
 					session.Close()
 					a.playerSess = nil
@@ -381,11 +410,12 @@ func (a *App) playerView_(c *ui.Context) {
 				if a.playerWin != nil {
 					a.playerWin.Close()
 				}
-			}
+			})
 		})
-		ui.Divider(c)
+		ui.Divider()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.playerView != nil {
-			ui.WebView(c, a.playerView).Grow(1)
+			ui.WebView(a.playerView).Style(style.Grow(1))
 		}
 	})
 }
@@ -472,7 +502,7 @@ func (a *App) runVideoProbe(query, out string, quit bool) {
 		a.mu.Lock()
 		a.video.query = query
 		a.mu.Unlock()
-		a.videoWin.Update(func() {})
+		a.videoWin.Update(bump)
 		a.videoSearch()
 		if !a.waitFor(60, func() bool {
 			a.mu.Lock()

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/veneracat-core/comic/js"
 	"github.com/laincat/veneracat-core/host"
@@ -83,7 +84,7 @@ func (h *JSHandler) ShowMessage(message string) {
 	}
 	h.app.setNotice(message)
 	if h.app.win != nil {
-		h.app.win.Update(func() {})
+		h.app.win.Update(bump)
 	}
 }
 
@@ -139,35 +140,32 @@ func (h *JSHandler) ShowDialog(title, content string, actions []js.DialogAction)
 	done := make(chan error, 1)
 	var once sync.Once
 	finish := func(err error) { once.Do(func() { done <- err }) }
-	h.openWindow(title, 460, 240, func(c *ui.Context, close func()) {
-		ui.Column(c).Fill().Padding(20).Gap(12).Children(func() {
+	h.openWindow(title, 460, 240, func(close func()) {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
 			if content != "" {
-				ui.Scroll(c).Grow(1).Children(func() {
-					ui.Text(c, content).Selectable()
+				ui.ScrollView().Style(s.Grow(1)).Children(func() {
+					ui.Text(content).Selectable()
 				})
 			}
-			ui.Row(c).Gap(8).Children(func() {
+			ui.Row().Style(s.Gap(8)).Children(func() {
 				// Buttons sit at the trailing edge, the way a desktop dialog
 				// does, so the eye finds the confirmation where it expects it.
-				ui.Spacer(c)
+				ui.Spacer()
 				for _, action := range actions {
 					action := action
 					label := action.Text
 					if label == "" {
 						label = "确定"
 					}
-					var clicked bool
+					press := func() {
+						close()
+						go func() { finish(invokeSafely(action)) }()
+					}
 					if action.Style == "filled" {
-						clicked = ui.PrimaryButton(c, label).Clicked()
+						ui.PrimaryButton(label).OnClick(press)
 					} else {
-						clicked = ui.Button(c, label).Clicked()
+						ui.Button(label).OnClick(press)
 					}
-					if !clicked {
-						continue
-					}
-					close()
-					go func() { finish(invokeSafely(action)) }()
-					return
 				}
 			})
 		})
@@ -183,7 +181,7 @@ func (h *JSHandler) ShowLoading(onCancel func()) int {
 	h.loading[id] = onCancel
 	h.mu.Unlock()
 	if h.app != nil && h.app.win != nil {
-		h.app.win.Update(func() {})
+		h.app.win.Update(bump)
 	}
 	return id
 }
@@ -194,7 +192,7 @@ func (h *JSHandler) CancelLoading(id int) {
 	delete(h.loading, id)
 	h.mu.Unlock()
 	if h.app != nil && h.app.win != nil {
-		h.app.win.Update(func() {})
+		h.app.win.Update(bump)
 	}
 }
 
@@ -218,33 +216,42 @@ func (h *JSHandler) ShowInputDialog(title, image string, validate func(string) s
 	result := make(chan *string, 1)
 	var once sync.Once
 	finish := func(value *string) { once.Do(func() { result <- value }) }
-	win := h.openWindow(title, 420, 220, func(c *ui.Context, close func()) {
-		ui.Column(c).Fill().Padding(20).Gap(12).Children(func() {
+	win := h.openWindow(title, 420, 220, func(close func()) {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
 			if title != "" {
-				ui.Text(c, title).FontSize(15).Bold()
+				ui.Text(title).Style(s.FontSize(15), s.FontWeight(s.Bold))
 			}
 			if b := picture.bitmap(); b != nil {
 				// An explicit width: inside a filled column a height alone can
 				// work out to no width at all, and the image then vanishes.
-				ui.Image(c, b).Fit(ui.Contain).Width(200).Height(96).Radius(4)
+				ui.Image(func() ui.ImageSource { return b }).Fit(ui.Contain).Style(s.Width(200), s.Height(96), s.Radius(4))
 			}
-			ui.TextInput(c, &text).Grow(1)
-			// The source's validator decides; its message goes under the field.
-			if hint := safeValidate(validate, text); hint != "" {
-				ui.Text(c, hint).FontSize(11).TextColor(ui.RGB(224, 49, 49))
-			}
-			ui.Row(c).Gap(8).Children(func() {
-				if ui.PrimaryButton(c, "确定").Clicked() {
+			textSig := strSignal("js-input", func() string { return text })
+			ui.TextInput(textSig).OnChange(func() {
+				text = textSig.Get()
+			}).Style(s.Grow(1))
+			// The source's validator decides; its message goes under the field
+			// and follows what the user types.
+			ui.DynamicOn(func() string { return textSig.Get() }, func(value string) {
+				if hint := safeValidate(validate, value); hint != "" {
+					ui.Text(hint).Style(s.FontSize(11), s.TextColor(s.RGB(224, 49, 49)))
+				}
+			})
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.PrimaryButton("确定").OnClick(func() {
+					defer bump()
+					text = textSig.Get()
 					if hint := safeValidate(validate, text); hint == "" {
 						value := text
 						close()
 						finish(&value)
 					}
-				}
-				if ui.Button(c, "取消").Clicked() {
+				})
+				ui.Button("取消").OnClick(func() {
+					defer bump()
 					close()
 					finish(nil)
-				}
+				})
 			})
 		})
 	}, func() {
@@ -281,7 +288,7 @@ func (h *JSHandler) fetchDialogImage(picture *dialogPicture, win *mygo.Window) {
 		picture.set(data)
 	}
 	if win != nil && !win.IsDestroyed() {
-		win.Update(func() {})
+		win.Update(bump)
 	}
 }
 
@@ -363,14 +370,17 @@ func (h *JSHandler) ShowSelectDialog(title string, options []string, initialInde
 	result := make(chan *int, 1)
 	var once sync.Once
 	finish := func(value *int) { once.Do(func() { result <- value }) }
-	h.openWindow(title, 420, 220, func(c *ui.Context, close func()) {
-		ui.Column(c).Fill().Padding(20).Gap(12).Children(func() {
+	h.openWindow(title, 420, 220, func(close func()) {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
 			if title != "" {
-				ui.Text(c, title).FontSize(15).Bold()
+				ui.Text(title).Style(s.FontSize(15), s.FontWeight(s.Bold))
 			}
-			ui.Select(c, &pick, options).Grow(1).Changed()
-			ui.Row(c).Gap(8).Children(func() {
-				if ui.PrimaryButton(c, "确定").Clicked() {
+			pickSig := strSignal("js-select", func() string { return pick })
+			ui.Select(pickSig, options).Style(s.Grow(1))
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.PrimaryButton("确定").OnClick(func() {
+					defer bump()
+					pick = pickSig.Get()
 					index := start
 					for i, option := range options {
 						if option == pick {
@@ -380,11 +390,12 @@ func (h *JSHandler) ShowSelectDialog(title string, options []string, initialInde
 					}
 					close()
 					finish(&index)
-				}
-				if ui.Button(c, "取消").Clicked() {
+				})
+				ui.Button("取消").OnClick(func() {
+					defer bump()
 					close()
 					finish(nil)
-				}
+				})
 			})
 		})
 	}, func() { finish(nil) })
@@ -394,7 +405,7 @@ func (h *JSHandler) ShowSelectDialog(title string, options []string, initialInde
 // openWindow shows a window that draws through draw and closes through close.
 // onClosed runs when the user closes it without pressing anything, so the
 // source's promise settles instead of hanging.
-func (h *JSHandler) openWindow(title string, width, height int, draw func(c *ui.Context, close func()), onClosed func()) *mygo.Window {
+func (h *JSHandler) openWindow(title string, width, height int, draw func(close func()), onClosed func()) *mygo.Window {
 	closed := atomic.Bool{}
 	var win *mygo.Window
 	closeFn := func() {
@@ -409,7 +420,7 @@ func (h *JSHandler) openWindow(title string, width, height int, draw func(c *ui.
 		Title:   title,
 		Width:   width,
 		Height:  height,
-		Content: ui.View(func(c *ui.Context) { draw(c, closeFn) }),
+		Content: ui.View(rerender(func() { draw(closeFn) })),
 	})
 	h.mu.Lock()
 	h.last = win

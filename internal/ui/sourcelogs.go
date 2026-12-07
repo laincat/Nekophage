@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/core"
 )
@@ -32,14 +33,14 @@ func (a *App) OpenSourceLogs() {
 		a.logs.win.Show()
 		a.logs.win.Focus()
 		// A fresh read on every open: the point is what happened last.
-		a.logs.win.Update(func() {})
+		a.logs.win.Update(bump)
 		return
 	}
 	win := mygo.NewWindow(mygo.WindowOptions{
 		Title:   "源日志",
 		Width:   760,
 		Height:  480,
-		Content: ui.View(func(c *ui.Context) { a.logView(c) }),
+		Content: ui.View(rerender(func() { a.logView() })),
 	})
 	a.logs.win, a.logs.open = win, true
 	win.OnClosed(func() { a.logs.open = false })
@@ -48,41 +49,48 @@ func (a *App) OpenSourceLogs() {
 }
 
 // logView draws the lines and the controls over them.
-func (a *App) logView(c *ui.Context) {
+func (a *App) logView() {
+	c := ui.Current()
 	t := c.Theme()
 	lines := a.core.LogLines()
-	ui.Column(c).Gap(8).Padding(12).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "复制全部").Clicked() {
+	ui.Column().Style(s.Gap(8), s.Padding(12)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Button("复制全部").OnClick(func() {
+				defer bump()
 				mygo.Clipboard.WriteText(sourceLogText(lines))
-			}
-			if ui.Button(c, "清空").Clicked() {
+			})
+			ui.Button("清空").OnClick(func() {
+				defer bump()
 				a.core.ClearLogs()
-				a.logs.win.Update(func() {})
-			}
-			if ui.Button(c, "刷新").Clicked() {
-				a.logs.win.Update(func() {})
-			}
-			ui.Textf(c, "%d 行(最多保留 %d 行)", len(lines), core.MaxLogLines()).
-				FontSize(11).TextColor(t.TextMuted)
+				a.logs.win.Update(bump)
+			})
+			ui.Button("刷新").OnClick(func() {
+				defer bump()
+				a.logs.win.Update(bump)
+			})
+			ui.Textf("%d 行(最多保留 %d 行)", len(lines), core.MaxLogLines()).
+				Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(lines) == 0 {
-			ui.Text(c, "还没有源输出日志。源打印的内容,以及 Core 代表源产生的错误,都会出现在这里。").
-				FontSize(12).TextColor(t.TextMuted)
+			ui.Text("还没有源输出日志。源打印的内容,以及 Core 代表源产生的错误,都会出现在这里。").
+				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		// Oldest first, as a terminal shows it: the line before a failure is
 		// usually the explanation for it.
-		ui.Column(c).Gap(2).Children(func() {
+		ui.Column().Style(s.Gap(2)).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, line := range lines {
-				ui.Text(c, formatLogLine(line)).FontSize(12).TextColor(logColor(t, line.Level))
+				// TODO(mygo 1.0): .TextColor(logColor(t, line.Level)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(formatLogLine(line)).Style(s.FontSize(12), s.TextColor(logColor(t, line.Level)))
 			}
 		})
 	})
 }
 
 // logColor keeps errors apart from chatter without hiding either.
-func logColor(t *ui.Theme, level string) ui.Color {
+func logColor(t *ui.Theme, level string) s.Color {
 	switch level {
 	case "error":
 		return t.Danger

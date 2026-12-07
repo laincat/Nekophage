@@ -55,6 +55,7 @@ func novelResult(t *testing.T, queued chan func()) {
 	select {
 	case apply := <-queued:
 		apply()
+		bump()
 	case <-time.After(8 * time.Second):
 		t.Fatal("novel operation did not return")
 	}

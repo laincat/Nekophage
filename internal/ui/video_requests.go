@@ -83,7 +83,7 @@ func (a *App) refreshVideoViews() {
 	a.mu.Unlock()
 	for _, window := range windows {
 		if window != nil && !window.IsDestroyed() {
-			window.Update(func() {})
+			window.Update(bump)
 		}
 	}
 }
@@ -244,7 +244,7 @@ func (a *App) showVideoDetailsWindow(title string) {
 	a.mu.Unlock()
 	if window == nil || window.IsDestroyed() {
 		window = mygo.NewWindow(mygo.WindowOptions{
-			Title: "视频详情", Width: 760, Height: 680, Content: ui.View(a.videoDetailView),
+			Title: "视频详情", Width: 760, Height: 680, Content: ui.View(rerender(a.videoDetailView)),
 		})
 		a.mu.Lock()
 		a.detailWin = window

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/core"
 )
@@ -73,7 +74,7 @@ func (a *App) openComments() {
 		Title:   "评论",
 		Width:   720,
 		Height:  620,
-		Content: ui.View(func(ctx *ui.Context) { a.commentsView(ctx) }),
+		Content: ui.View(rerender(func() { a.commentsView() })),
 	})
 	c.win, c.open = win, true
 	a.askCommentCapabilities()
@@ -134,7 +135,7 @@ func (a *App) askCommentCapabilities() {
 		win := c.win
 		a.mu.Unlock()
 		if win != nil {
-			win.Update(func() {})
+			win.Update(bump)
 		}
 	}()
 }
@@ -164,7 +165,7 @@ func (a *App) loadComments(page int) {
 	c.busy, c.errText = true, ""
 	key, id, sub, replyTo := c.key, c.id, c.sub, c.repliesTo
 	a.mu.Unlock()
-	a.comments.win.Update(func() {})
+	a.comments.win.Update(bump)
 	go func() {
 		ctx, cancel := a.commentsContext()
 		defer cancel()
@@ -172,6 +173,7 @@ func (a *App) loadComments(page int) {
 		defer cancel()
 		res, err := a.core.Comments(ctx, key, id, sub, page, replyTo)
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			c.busy = false
@@ -184,7 +186,7 @@ func (a *App) loadComments(page int) {
 				c.page = c.maxPage
 			}
 		})
-		a.comments.win.Update(func() {})
+		a.comments.win.Update(bump)
 	}()
 }
 
@@ -220,7 +222,7 @@ func (a *App) likeComment(one core.Comment, isLike bool) {
 	c.busy, c.errText, c.notice = true, "", ""
 	key, id, sub := c.key, c.id, c.sub
 	a.mu.Unlock()
-	a.comments.win.Update(func() {})
+	a.comments.win.Update(bump)
 	go func() {
 		ctx, cancel := a.commentsContext()
 		defer cancel()
@@ -228,13 +230,14 @@ func (a *App) likeComment(one core.Comment, isLike bool) {
 		defer cancel()
 		err := a.core.LikeComment(ctx, key, id, sub, one.ID, isLike)
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			c.busy = false
 			if err != nil {
 				c.errText = explain(err)
 			}
 		})
-		a.comments.win.Update(func() {})
+		a.comments.win.Update(bump)
 		if err == nil {
 			a.loadComments(c.page)
 		}
@@ -253,7 +256,7 @@ func (a *App) sendComment() {
 	c.busy, c.errText, c.notice = true, "", ""
 	key, id, sub, replyTo := c.key, c.id, c.sub, c.replyTo
 	a.mu.Unlock()
-	a.comments.win.Update(func() {})
+	a.comments.win.Update(bump)
 	go func() {
 		ctx, cancel := a.commentsContext()
 		defer cancel()
@@ -261,6 +264,7 @@ func (a *App) sendComment() {
 		defer cancel()
 		err := a.core.SendComment(ctx, key, id, sub, text, replyTo)
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			c.busy = false
 			if err != nil {
@@ -270,7 +274,7 @@ func (a *App) sendComment() {
 			c.draft, c.replyTo, c.replyWho = "", "", ""
 			c.notice = "已发送"
 		})
-		a.comments.win.Update(func() {})
+		a.comments.win.Update(bump)
 		if err == nil {
 			a.loadComments(1)
 		}
@@ -278,8 +282,7 @@ func (a *App) sendComment() {
 }
 
 // commentsView draws the thread, its pages and the box to write in.
-func (a *App) commentsView(ctx *ui.Context) {
-	t := ctx.Theme()
+func (a *App) commentsView() {
 	a.mu.Lock()
 	c := &a.comments
 	busy, canLike, errText, notice := c.busy, c.canLike, c.errText, c.notice
@@ -289,73 +292,89 @@ func (a *App) commentsView(ctx *ui.Context) {
 	draft := c.draft
 	a.mu.Unlock()
 
-	ui.Column(ctx).Fill().Children(func() {
-		ui.Row(ctx).Padding(8, 12).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Textf(ctx, "第 %d 页", page).FontSize(12).TextColor(t.TextMuted)
+	draftSig := strSignal("comments-draft", func() string { return draft })
+
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Row().Style(s.Padding(8, 12), s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Textf("第 %d 页", page).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if maxPage > 0 {
-				ui.Textf(ctx, "/ %d", maxPage).FontSize(12).TextColor(t.TextMuted)
+				ui.Textf("/ %d", maxPage).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			}
-			ui.Spacer(ctx)
+			ui.Spacer()
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if busy {
-				ui.Spinner(ctx)
-				ui.Text(ctx, "正在读取…").FontSize(12).TextColor(t.TextMuted)
+				ui.Spinner()
+				ui.Text("正在读取…").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			}
-			if ui.Button(ctx, "上一页").Disabled(busy || page <= 1).Clicked() {
+			ui.Button("上一页").Disabled(busy || page <= 1).OnClick(func() {
+				defer bump()
 				a.loadComments(page - 1)
-			}
-			if ui.Button(ctx, "下一页").Disabled(busy || maxPage == 0 || page >= maxPage).Clicked() {
+			})
+			ui.Button("下一页").Disabled(busy || maxPage == 0 || page >= maxPage).OnClick(func() {
+				defer bump()
 				a.loadComments(page + 1)
-			}
-			if ui.Button(ctx, "刷新").Disabled(busy).Clicked() {
+			})
+			ui.Button("刷新").Disabled(busy).OnClick(func() {
+				defer bump()
 				a.loadComments(page)
-			}
+			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if threadOf != "" {
-			ui.Row(ctx).Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Textf(ctx, "回复 %s 的评论", threadWho).FontSize(12).TextColor(t.TextMuted)
-				ui.Spacer(ctx)
-				if ui.Button(ctx, "返回全部评论").Clicked() {
+			ui.Row().Style(s.Padding(8, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Textf("回复 %s 的评论", threadWho).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				ui.Spacer()
+				ui.Button("返回全部评论").OnClick(func() {
+					defer bump()
 					a.showThread()
-				}
+				})
 			})
 		}
-		ui.Divider(ctx)
+		ui.Divider()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errText != "" {
-			ui.Text(ctx, errText).Padding(8, 12).FontSize(12).TextColor(t.Danger).Selectable()
+			ui.Text(errText).Style(s.Padding(8, 12), s.FontSize(12), s.TextColor(s.Palette.Danger)).Selectable()
 		}
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case busy && len(list) == 0:
-			ui.Column(ctx).Fill().Center().Children(func() { ui.Spinner(ctx) })
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() { ui.Spinner() })
 		case len(list) == 0:
-			ui.Column(ctx).Fill().Center().Children(func() {
-				ui.Text(ctx, "这一页没有评论。").TextColor(t.TextMuted)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text("这一页没有评论。").Style(s.TextColor(s.Palette.TextMuted))
 			})
 		default:
-			ui.List(ctx, nil, len(list), func(i int) {
+			rows := make([]int, len(list))
+			for i := range list {
+				rows[i] = i
+			}
+			ui.List(rows, func(i int) int { return i }, func(i int, r ui.ListRow) {
 				one := list[i]
-				ui.Column(ctx).Padding(8, 12).Gap(2).Children(func() {
-					ui.Row(ctx).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(ctx, one.UserName).FontSize(12).Bold()
+				ui.Column().Style(s.Padding(8, 12), s.Gap(2)).Children(func() {
+					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Text(one.UserName).Style(s.FontSize(12), s.FontWeight(s.Bold))
 						if one.Time != "" {
-							ui.Text(ctx, one.Time).FontSize(11).TextColor(t.TextMuted)
+							ui.Text(one.Time).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 						}
 						if one.Score != "" {
-							ui.Textf(ctx, "· %s", one.Score).FontSize(11).TextColor(t.TextMuted)
+							ui.Textf("· %s", one.Score).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 						}
 						if one.IsLiked {
-							ui.Text(ctx, "· 已赞").FontSize(11).TextColor(t.Accent)
+							ui.Text("· 已赞").Style(s.FontSize(11), s.TextColor(s.Palette.Accent))
 						}
 					})
-					ui.Text(ctx, one.Content).FontSize(13).Selectable()
-					ui.Row(ctx).Gap(8).Children(func() {
+					ui.Text(one.Content).Style(s.FontSize(13)).Selectable()
+					ui.Row().Style(s.Gap(8)).Children(func() {
 						if one.ReplyCount > 0 && one.ID != "" && threadOf == "" {
 							// The count is the source's word that replies exist;
 							// reading them is a second call.
-							if ui.Button(ctx, fmt.Sprintf("%d 条回复", one.ReplyCount)).Clicked() {
+							ui.Button(fmt.Sprintf("%d 条回复", one.ReplyCount)).OnClick(func() {
+								defer bump()
 								a.showReplies(one)
-							}
+							})
 						} else if one.ReplyCount > 0 {
-							ui.Textf(ctx, "%d 条回复", one.ReplyCount).FontSize(11).TextColor(t.TextMuted)
+							ui.Textf("%d 条回复", one.ReplyCount).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 						}
 						// A source that votes gets a control; sending false is how
 						// the same button takes the vote back.
@@ -364,53 +383,63 @@ func (a *App) commentsView(ctx *ui.Context) {
 							if one.IsLiked {
 								label = "取消赞"
 							}
-							if ui.Button(ctx, label).Disabled(busy).Clicked() {
+							ui.Button(label).Disabled(busy).OnClick(func() {
+								defer bump()
 								a.likeComment(one, !one.IsLiked)
-							}
+							})
 						}
 						if c.canSend {
-							if ui.Button(ctx, "回复").Clicked() {
+							// TODO(mygo 1.0): this handler changes c.replyTo, c.replyWho, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+							ui.Button("回复").OnClick(func() {
+								defer bump()
 								a.mu.Lock()
 								c.replyTo, c.replyWho = one.ID, one.UserName
 								a.mu.Unlock()
-								a.comments.win.Update(func() {})
-							}
+								a.comments.win.Update(bump)
+							})
 						}
 					})
 				})
-			}).Grow(1)
+			}).Style(s.Grow(1))
 		}
-		ui.Divider(ctx)
-		ui.Column(ctx).Padding(8, 12).Gap(6).Children(func() {
+		ui.Divider()
+		ui.Column().Style(s.Padding(8, 12), s.Gap(6)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if notice != "" {
-				ui.Text(ctx, notice).FontSize(11).TextColor(t.Accent)
+				ui.Text(notice).Style(s.FontSize(11), s.TextColor(s.Palette.Accent))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if replyTo != "" {
-				ui.Row(ctx).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Textf(ctx, "回复 %s", replyWho).FontSize(11).TextColor(t.TextMuted)
-					if ui.Button(ctx, "取消").Clicked() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Textf("回复 %s", replyWho).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					ui.Button("取消").OnClick(func() {
+						defer bump()
 						a.mu.Lock()
 						c.replyTo, c.replyWho = "", ""
 						a.mu.Unlock()
-						a.comments.win.Update(func() {})
-					}
+						a.comments.win.Update(bump)
+					})
 				})
 			}
-			ui.Row(ctx).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(ctx, &draft).Placeholder("写点什么…").Label("评论内容").Grow(1)
-				if busy {
-					ui.Spinner(ctx)
-				} else if ui.PrimaryButton(ctx, "发送").Disabled(draft == "").Clicked() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.TextInput(draftSig).OnChange(func() {
 					a.mu.Lock()
-					c.draft = draft
+					c.draft = draftSig.Get()
 					a.mu.Unlock()
-					a.sendComment()
+				}).Placeholder("写点什么…").Label("评论内容").Style(s.Grow(1))
+				if busy {
+					ui.Spinner()
+				} else {
+					ui.PrimaryButton("发送").Disabled(func() bool { return draftSig.Get() == "" }).OnClick(func() {
+						defer bump()
+						a.mu.Lock()
+						c.draft = draftSig.Get()
+						a.mu.Unlock()
+						a.sendComment()
+						draftSig.Set("")
+					})
 				}
 			})
-			// The draft lives in the state so a repaint does not lose it.
-			a.mu.Lock()
-			c.draft = draft
-			a.mu.Unlock()
 		})
 	})
 }

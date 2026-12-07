@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/core"
 	"github.com/laincat/veneracat-core/gohost/cookies"
@@ -127,13 +128,12 @@ type loginState struct {
 	closed atomic.Bool
 }
 
-func (s *loginState) draw(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
-		ui.Text(c, "在下面的页面里登录,完成后窗口会自动关闭。").FontSize(12).TextColor(t.TextMuted)
-		if ui.Button(c, "我已登录").Clicked() {
+func (s *loginState) draw() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(8)).Children(func() {
+		ui.Text("在下面的页面里登录,完成后窗口会自动关闭。").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+		ui.Button("我已登录").OnClick(func() {
 			s.once.Do(func() { close(s.done) })
-		}
+		})
 	})
 }
 

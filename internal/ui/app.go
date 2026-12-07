@@ -22,6 +22,7 @@ import (
 	"github.com/laincat/veneracat-core/service"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/laincat/nekophage/internal/collections"
@@ -35,6 +36,7 @@ import (
 	"github.com/laincat/veneracat-core/plugin"
 )
 
+// TODO(mygo 1.0): ui.GridState is gone: GridView takes items, a key and a cell function; a grid of elements is a Box with s.Columns(…)
 // App is the main window's state.
 type App struct {
 	collectionManager *collections.Manager
@@ -78,8 +80,6 @@ type App struct {
 	// draws, bounded by imageCache so a long session does not keep every cover.
 	images         imageCache
 	imageDownloads imageDownloads
-
-	grid ui.GridState
 
 	// browse: mode 0 searches, mode 1 browses a source's explore pages, mode 3
 	// browses its category page.
@@ -384,7 +384,7 @@ func (a *App) Run() error {
 			Title:   "Nekophage",
 			Width:   1100,
 			Height:  760,
-			Content: ui.View(a.view),
+			Content: ui.View(rerender(a.view)),
 		})
 		if shelfErr != nil {
 			a.mu.Lock()
@@ -645,6 +645,7 @@ func (a *App) openPastedLink(q string, ticket int) {
 	defer cancel()
 	key, id, err := a.core.OpenLink(ctx, q)
 	a.win.Update(func() {
+		defer bump()
 		a.mu.Lock()
 		current := a.searchGen.current(ticket)
 		a.mu.Unlock()
@@ -663,7 +664,7 @@ func (a *App) openPastedLink(q string, ticket int) {
 			// next press, rather than silently searching for a URL.
 			a.notice = "没有源认得这个链接,可以把它当关键词搜索"
 			a.mu.Unlock()
-			a.win.Update(func() {})
+			a.win.Update(bump)
 			return
 		}
 		if key != a.currentKey() {
@@ -773,6 +774,7 @@ func (a *App) searchEverySource(query string, ticket int) {
 		wg.Wait()
 
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if !a.searchGen.current(ticket) {
@@ -852,6 +854,7 @@ func (a *App) searchPage(key, query string, page, ticket int) {
 			res, err = a.core.Search(ctx, key, query, options, page)
 		}
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if !a.searchGen.current(ticket) {
@@ -938,6 +941,7 @@ func (a *App) openComic(c core.Comic) {
 		canComment := a.core.CommentsSupported(ctx, key)
 		d, err := a.core.Details(ctx, key, c.ID)
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if !a.detailGen.current(ticket) {
@@ -997,6 +1001,7 @@ func (a *App) tagClicked(namespace, tag string) {
 		defer cancel()
 		action, err := a.core.ClickTag(ctx, key, namespace, tag)
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			current := a.tagGen.current(ticket)
 			a.mu.Unlock()
@@ -1072,7 +1077,7 @@ func (a *App) openCategoryAt(param string) {
 		a.mu.Lock()
 		a.notice = "这个源把「" + param + "」归到分类页,但当前分类声明里没有这一项"
 		a.mu.Unlock()
-		a.win.Update(func() {})
+		a.win.Update(bump)
 	}()
 }
 
@@ -1089,7 +1094,7 @@ func (a *App) openReader(index int) {
 	a.mu.Unlock()
 	if a.readerWin == nil {
 		a.readerWin = mygo.NewWindow(mygo.WindowOptions{
-			Title: "阅读", Width: 820, Height: 900, Content: ui.View(a.readerView_),
+			Title: "阅读", Width: 820, Height: 900, Content: ui.View(rerender(a.readerView_)),
 		})
 		view, err := a.readerWin.NewWebView(mygo.WebViewOptions{
 			URL: "about:blank", Page: mygo.PageOptions{Session: a.dev.WebSession},
@@ -1251,6 +1256,7 @@ func (a *App) pageImage(source, comicID, chapterID, url string) {
 			return a.core.FetchImage(ctx, source, url, comicID, chapterID)
 		})
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if err == nil && len(data) > 0 {
@@ -1280,6 +1286,7 @@ func (a *App) cover(key, id, url string) {
 		})
 		debugLog("cover %s/%s: %d bytes, %s, err %v", key, id, len(data), ctype, err)
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if err == nil {
@@ -1302,7 +1309,8 @@ func (a *App) bitmap(name string) ui.ImageSource {
 
 // --- view ---
 
-func (a *App) view(c *ui.Context) {
+func (a *App) view() {
+	c := ui.Current()
 	t := c.Theme()
 	a.mu.Lock()
 	sources, options, open, busy, errText, notice := a.sources, a.options, a.open, a.busy, a.errText, a.notice
@@ -1312,57 +1320,61 @@ func (a *App) view(c *ui.Context) {
 		loading = a.jsui.LoadingCount()
 	}
 
-	ui.Column(c).Fill().Children(func() {
-		a.header(c, t, sources, options)
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		a.header(t, sources, options)
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errText != "" {
-			ui.Text(c, errText).TextColor(ui.RGB(224, 49, 49)).Padding(12, 16).Selectable()
+			ui.Text(errText).Style(style.TextColor(style.RGB(224, 49, 49)), style.Padding(12, 16)).Selectable()
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if notice != "" {
-			ui.Text(c, notice).TextColor(t.TextMuted).Padding(12, 16)
+			ui.Text(notice).Style(style.TextColor(style.Palette.TextMuted), style.Padding(12, 16))
 		}
 		if loading > 0 {
 			// A source asked for a spinner and has not cancelled it: the work is
 			// still running somewhere, so say so rather than looking idle.
-			ui.Row(c).Padding(8, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, "源正在处理…").FontSize(12).TextColor(t.TextMuted)
+			ui.Row().Style(style.Padding(8, 16), style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Spinner()
+				ui.Text("源正在处理…").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			})
 		}
 
 		if !open && a.mode == 0 && a.filtersOpen {
-			a.filtersView(c, t)
+			a.filtersView(t)
 		}
 
 		switch {
 		case open:
-			a.detailsView(c, t, busy == "details")
+			a.detailsView(t, busy == "details")
 		case a.mode == 1:
-			a.browseView(c, t)
+			a.browseView(t)
 		case a.mode == 2:
-			a.shelfView(c, t)
+			a.shelfView(t)
 		case a.mode == 3:
-			a.categoryView(c, t)
+			a.categoryView(t)
 		case a.mode == 4:
-			a.favoritesView(c, t)
+			a.favoritesView(t)
 		default:
-			a.resultsView(c, t, busy == "search")
+			a.resultsView(t, busy == "search")
 		}
 	})
 }
 
-func (a *App) header(c *ui.Context, t *ui.Theme, sources []plugin.Record, options []string) {
-	ui.Row(c).Padding(12, 16).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "Nekophage").FontSize(18).Bold()
-		ui.Spacer(c)
+func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
+	ui.Row().Style(style.Padding(12, 16), style.Gap(10), style.Align(style.Center)).Children(func() {
+		ui.Text("Nekophage").Style(style.FontSize(18), style.FontWeight(style.Bold))
+		ui.Spacer()
 		// No hint here when there are no sources: the row also holds a fixed-width
 		// mode switch, a select and buttons, so a wrapping sentence between them is
 		// squeezed to one character per line. The empty state below already says
 		// where to add a source.
 		if len(sources) > 0 {
 			// The list shows each source's name; the index picks its key.
-			sel := a.sourceLabel(sources)
-			if ui.Select(c, &sel, options).Width(170).Changed() {
+			selSig := strSignal("source", func() string { return "" })
+			keepSignal(selSig, func() string { return a.sourceLabel(sources) })
+			ui.Select(selSig, options).Style(style.Width(170)).OnChange(func() {
+				sel := selSig.Get()
 				if i := indexOfOption(options, sel); i >= 0 && i < len(sources) {
 					a.mu.Lock()
 					a.selectSourceLocked(sources[i].Key)
@@ -1377,27 +1389,41 @@ func (a *App) header(c *ui.Context, t *ui.Theme, sources []plugin.Record, option
 						a.loadCategoryDecl(a.currentKey())
 					}
 					a.loadSearchOptions(a.currentKey())
+					bump()
 				}
-			}
+			})
 		}
 		mode := a.mode
-		if ui.Segmented(c, &mode, "搜索", "浏览", "书架").Width(180).Label("模式").Changed() {
-			a.setMode(mode)
-		}
-		if ui.Button(c, "分类").Clicked() {
+		modeSig := a.modeSignal()
+		ui.Segmented(modeSig, "搜索", "浏览", "书架").Style(style.Width(180)).Label("模式").OnChange(func() {
+			a.setMode(modeSig.Get())
+		})
+		ui.Button("分类").OnClick(func() {
+			defer bump()
 			a.setMode(3)
-		}
-		if ui.Button(c, "源收藏").Clicked() {
+		})
+		ui.Button("源收藏").OnClick(func() {
+			defer bump()
 			a.setMode(4)
-		}
+		})
 		if mode == 0 {
-			if ui.SearchField(c, &a.query).Width(190).Submitted() {
+			querySig := a.querySignal()
+			ui.SearchField(querySig).OnChange(func() {
+				a.mu.Lock()
+				a.query = querySig.Get()
+				a.mu.Unlock()
+			}).OnSubmit(func() {
+				defer bump()
 				a.startSearch()
-			}
-			if ui.Button(c, "搜索").Clicked() {
+			}).Style(style.Width(190))
+
+			ui.Button("搜索").OnClick(func() {
+				defer bump()
 				a.startSearch()
-			}
-			if ui.Button(c, pickLabel(a.searchAll, "全部源", "当前源")).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes a.searchAll, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(pickLabel(a.searchAll, "全部源", "当前源")).OnClick(func() {
+				defer bump()
 				a.mu.Lock()
 				a.searchAll = !a.searchAll
 				all := a.searchAll
@@ -1406,10 +1432,12 @@ func (a *App) header(c *ui.Context, t *ui.Theme, sources []plugin.Record, option
 				if all && strings.TrimSpace(query) != "" {
 					a.startSearch()
 				}
-				a.win.Update(func() {})
-			}
+				a.win.Update(bump)
+			})
 			if len(a.searchGroups) > 0 {
-				if ui.Button(c, "筛选").Clicked() {
+				// TODO(mygo 1.0): this handler changes a.filtersOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				ui.Button("筛选").OnClick(func() {
+					defer bump()
 					a.mu.Lock()
 					a.filtersOpen = !a.filtersOpen
 					open := a.filtersOpen
@@ -1421,24 +1449,28 @@ func (a *App) header(c *ui.Context, t *ui.Theme, sources []plugin.Record, option
 							a.loadSearchOptions(key)
 						}
 					}
-					a.win.Update(func() {})
-				}
+					a.win.Update(bump)
+				})
 			}
 		}
-		if ui.Button(c, "源管理").Clicked() {
+		ui.Button("源管理").OnClick(func() {
+			defer bump()
 			a.openManage()
-		}
-		if ui.Button(c, "AI").Clicked() {
+		})
+		ui.Button("AI").OnClick(func() {
+			defer bump()
 			a.openAI()
-		}
-		if ui.Button(c, "视频").Clicked() {
+		})
+		ui.Button("视频").OnClick(func() {
+			defer bump()
 			a.openVideo()
-		}
-		if ui.Button(c, "小说").Clicked() {
+		})
+		ui.Button("小说").OnClick(func() {
+			defer bump()
 			a.openNovel()
-		}
+		})
 	})
-	ui.Divider(c)
+	ui.Divider()
 }
 
 // sourceLabel is the label of the chosen source in options.
@@ -1466,55 +1498,48 @@ func indexOfOption(options []string, want string) int {
 	return -1
 }
 
-func (a *App) resultsView(c *ui.Context, t *ui.Theme, busy bool) {
+func (a *App) resultsView(t *ui.Theme, busy bool) {
 	a.mu.Lock()
 	results := a.results
 	page, maxPage := a.page, a.maxPage
 	a.mu.Unlock()
 
 	if busy {
-		ui.Row(c).Padding(16).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, "正在搜索…").TextColor(t.TextMuted)
+		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("正在搜索…").Style(style.TextColor(t.TextMuted))
 		})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(results) == 0 {
-		ui.Column(c).Fill().Center().Gap(10).Children(func() {
-			ui.Text(c, "输入关键词搜索,或从“源管理”添加一个漫画源。").TextColor(t.TextMuted)
-			a.recentSearches(c, t)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("输入关键词搜索,或从“源管理”添加一个漫画源。").Style(style.TextColor(t.TextMuted))
+			a.recentSearches(t)
 		})
 		return
 	}
 
 	// Covers are requested as the grid builds their items.
 	// Ids are only unique within a source, so a merged grid keys on both.
-	a.grid.Key = func(i int) any {
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		if i < len(a.results) {
-			source := ""
-			if i < len(a.resultSources) {
-				source = a.resultSources[i]
-			}
-			return source + "/" + a.results[i].ID
-		}
-		return i
-	}
 	key := a.currentKey()
 	merged := len(a.resultSources) > 0
-	a.grid.Selected = &a.gridIndex
-	// The cell has to fit the cover, the title and — in a merged search — the
-	// source name. At 240 the name was clipped off below the first row, and a
-	// result looked like it had come from nowhere.
-	grid := ui.GridView(c, &a.grid, len(results), 150, 260, func(i int) {
-		a.mu.Lock()
-		comic := results[i]
+	items := make([]resultItem, len(results))
+	for i := range results {
 		source := key
 		if i < len(a.resultSources) {
 			source = a.resultSources[i]
 		}
-		a.mu.Unlock()
+		items[i] = resultItem{Comic: results[i], Source: source}
+	}
+	// The cell has to fit the cover, the title and - in a merged search - the
+	// source name. At 240 the name was clipped off below the first row, and a
+	// result looked like it had come from nowhere.
+	gridSel := strSignal("grid-select", func() string { return "" })
+	ui.GridView(items, func(it resultItem) string { return it.Source + "/" + it.Comic.ID }, func(it resultItem, r ui.ListRow) {
+		comic, source := it.Comic, it.Source
 		// Result cards say when the comic is already on the shelf, so the
 		// reader does not look for it twice.
 		held := false
@@ -1523,57 +1548,57 @@ func (a *App) resultsView(c *ui.Context, t *ui.Theme, busy bool) {
 		}
 		name := source + "/" + comic.ID
 		a.cover(source, comic.ID, comic.Cover)
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Box(c).Height(180).Radius(8).Background(t.Surface).Clip().Children(func() {
+		ui.Column().Style(style.Gap(6)).Children(func() {
+			ui.Box().Style(style.Height(180), style.Radius(8), style.Background(t.Surface), style.Overflow(style.Clip)).Children(func() {
 				if b := a.bitmap(name); b != nil {
-					ui.Image(c, b).Fit(ui.Cover).Fill()
+					ui.Image(func() ui.ImageSource { return b }).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 				}
 			})
-			ui.Text(c, comic.Title).SingleLine()
+			ui.Text(comic.Title).Style(style.SingleLine(true))
 			if comic.Subtitle != "" {
-				ui.Text(c, comic.Subtitle).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				ui.Text(comic.Subtitle).Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
 			}
 			if merged {
-				ui.Text(c, a.sourceName(source)).FontSize(10).TextColor(t.TextMuted).SingleLine()
+				ui.Text(a.sourceName(source)).Style(style.FontSize(10), style.TextColor(t.TextMuted), style.SingleLine(true))
 			}
 			if held {
-				ui.Text(c, "已在书架").FontSize(10).TextColor(t.Accent).SingleLine()
+				ui.Text("已在书架").Style(style.FontSize(10), style.TextColor(t.Accent), style.SingleLine(true))
 			}
 		})
-	}).Grow(1).Padding(16).Gap(16)
-	// A click opens a card, as a launcher does; Enter or a double click does
-	// too, for keyboards.
-	opened := grid.Submitted() || grid.Changed()
-	// A click in the grid chooses a card; opening it follows.
-	if opened && a.gridIndex >= 0 && a.gridIndex < len(results) {
-		index := a.gridIndex
-		a.openComicAt(a.sourceOf(index), results[index])
-	}
+	}).CellSize(150, 260).Select(gridSel).OnActivate(func(it resultItem) {
+		a.openComicAt(it.Source, it.Comic)
+	}).Style(style.Grow(1), style.Padding(16), style.Gap(16))
 	if merged {
 		// Several sources at once: each shows its first page, so paging is
 		// not offered rather than paging one source of the many.
 		return
 	}
 
-	ui.Row(c).Padding(10, 16).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, "第 %d 页", page).TextColor(t.TextMuted)
-		ui.Spacer(c)
+	ui.Row().Style(style.Padding(10, 16), style.Gap(10), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Textf("第 %d 页", page).Style(style.TextColor(t.TextMuted))
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if page > 1 {
-			if ui.Button(c, "上一页").Clicked() {
+			ui.Button("上一页").OnClick(func() {
+				defer bump()
 				a.mu.Lock()
 				query := a.query
 				a.mu.Unlock()
 				a.searchPage(key, query, page-1, a.searchTicket())
-			}
+			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if maxPage == 0 || page < maxPage {
-			if ui.Button(c, "下一页").Clicked() {
+			// TODO(mygo 1.0): this handler changes a.busy, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button("下一页").OnClick(func() {
+				defer bump()
 				a.mu.Lock()
 				query := a.query
 				a.busy = "search"
 				a.mu.Unlock()
 				a.searchPage(key, query, page+1, a.searchTicket())
-			}
+			})
 		}
 	})
 }
@@ -1591,6 +1616,7 @@ func (a *App) loadCategoryDecl(key string) {
 		defer cancel()
 		cat, err := a.core.CategoryPage(ctx, key)
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			if !a.catGen.current(ticket) {
 				a.mu.Unlock()
@@ -1657,6 +1683,7 @@ func (a *App) loadCategoryPage(key string, part, value, page int) {
 		defer cancel()
 		res, err := a.core.CategoryComics(ctx, key, name, param, options, page)
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if !a.catGen.current(ticket) {
@@ -1688,6 +1715,7 @@ func (a *App) loadRankingPage(key, option string, page int) {
 		defer cancel()
 		res, err := a.core.RankingComics(ctx, key, option, page)
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if !a.catGen.current(ticket) {
@@ -1730,7 +1758,7 @@ func (a *App) chooseCatOption(group int, key string, multi bool) {
 	part, value, page := a.catPart, a.catValue, a.catPage
 	a.mu.Unlock()
 	if a.win != nil {
-		a.win.Update(func() {})
+		a.win.Update(bump)
 	}
 	a.loadCategoryPage(a.currentKey(), part, value, page)
 }
@@ -1759,7 +1787,7 @@ func (a *App) randomCategory(part core.CategoryPart) {
 
 // categoryView shows a source's category page: its parts, its options, then the
 // comics the chosen entry returned.
-func (a *App) categoryView(c *ui.Context, t *ui.Theme) {
+func (a *App) categoryView(t *ui.Theme) {
 	a.mu.Lock()
 	cat, loaded, busy := a.category, a.catLoaded, a.catBusy
 	part, value, page, maxPage := a.catPart, a.catValue, a.catPage, a.catMax
@@ -1768,66 +1796,80 @@ func (a *App) categoryView(c *ui.Context, t *ui.Theme) {
 	key := a.currentKey()
 	a.mu.Unlock()
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !loaded {
-		ui.Row(c).Padding(16).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, "正在读取分类…").TextColor(t.TextMuted)
+		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("正在读取分类…").Style(style.TextColor(t.TextMuted))
 		})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(cat.Parts) == 0 {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Text(c, "这个源没有分类页。").TextColor(t.TextMuted)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("这个源没有分类页。").Style(style.TextColor(t.TextMuted))
 		})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if cat.Title != "" {
-		ui.Text(c, cat.Title).FontSize(14).Bold().Padding(10, 16)
+		ui.Text(cat.Title).Style(style.FontSize(14), style.FontWeight(style.Bold), style.Padding(10, 16))
 	}
 	// One row per part. Each value is its own entry, not a filter to combine:
 	// the loader takes one name and one parameter.
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i, p := range cat.Parts {
 		i, p := i, p
-		ui.Row(c).Padding(6, 16).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, p.Name).FontSize(12).TextColor(t.TextMuted).Width(64)
+		ui.Row().Style(style.Padding(6, 16), style.Gap(6), style.Wrap(true), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(p.Name).Style(style.FontSize(12), style.TextColor(t.TextMuted), style.Width(64))
 			if p.Type == "random" {
 				// A random part is not loaded: it searches for one of its
 				// values, which is what the site accepts (see randomCategory).
-				if ui.Button(c, "随机一个标签").Clicked() {
+				ui.Button("随机一个标签").OnClick(func() {
+					defer bump()
 					a.randomCategory(p)
-				}
+				})
 				return
 			}
 			for j, name := range p.Categories {
 				j, name := j, name
 				if i == part && j == value {
-					if ui.PrimaryButton(c, name).Clicked() {
+					ui.PrimaryButton(name).OnClick(func() {
+						defer bump()
 						a.loadCategoryPage(key, i, j, 1)
-					}
+					})
 					continue
 				}
-				if ui.Button(c, name).Clicked() {
+				ui.Button(name).OnClick(func() {
+					defer bump()
 					a.loadCategoryPage(key, i, j, 1)
-				}
+				})
 			}
 		})
 	}
 	// The ranking page, when the source declares one: one flat option, and the
 	// same list and pager as a dimension.
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if cat.Ranking != nil && len(cat.Ranking.Options) > 0 {
-		ui.Row(c).Padding(6, 16).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "排行").FontSize(12).TextColor(t.TextMuted).Width(64)
+		ui.Row().Style(style.Padding(6, 16), style.Gap(6), style.Wrap(true), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("排行").Style(style.FontSize(12), style.TextColor(t.TextMuted), style.Width(64))
 			for _, o := range cat.Ranking.Options {
 				o := o
 				if rank && rankOption == o.Value {
-					if ui.PrimaryButton(c, o.Label).Clicked() {
+					ui.PrimaryButton(o.Label).OnClick(func() {
+						defer bump()
 						a.loadRankingPage(key, o.Value, 1)
-					}
+					})
 					continue
 				}
-				if ui.Button(c, o.Label).Clicked() {
+				ui.Button(o.Label).OnClick(func() {
+					defer bump()
 					a.loadRankingPage(key, o.Value, 1)
-				}
+				})
 			}
 		})
 	}
@@ -1837,48 +1879,56 @@ func (a *App) categoryView(c *ui.Context, t *ui.Theme) {
 	values := append([]string(nil), a.catOptions...)
 	a.mu.Unlock()
 	if len(groups) > 0 {
-		optionChips(c, t, groups, values, a.chooseCatOption)
+		optionChips(t, groups, values, a.chooseCatOption)
 	}
-	ui.Divider(c)
+	ui.Divider()
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy {
-		ui.Row(c).Padding(16).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, "正在加载…").TextColor(t.TextMuted)
+		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("正在加载…").Style(style.TextColor(t.TextMuted))
 		})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(comics) == 0 {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Text(c, "这个分类没有内容。").TextColor(t.TextMuted)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("这个分类没有内容。").Style(style.TextColor(t.TextMuted))
 		})
 		return
 	}
-	ui.Scroll(c).Grow(1).Padding(12, 16).Children(func() {
+	ui.ScrollView().Style(style.Grow(1), style.Padding(12, 16)).Children(func() {
 		for _, comic := range comics {
-			a.browseRow(c, t, key, comic)
+			a.browseRow(t, key, comic)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if maxPage > 0 {
-			ui.Row(c).Padding(8, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Textf(c, "第 %d / %d 页", page, maxPage).FontSize(12).TextColor(t.TextMuted)
-				ui.Spacer(c)
+			ui.Row().Style(style.Padding(8, 0), style.Gap(10), style.Align(style.Center)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Textf("第 %d / %d 页", page, maxPage).Style(style.FontSize(12), style.TextColor(t.TextMuted))
+				ui.Spacer()
 				if page > 1 {
-					if ui.Button(c, "上一页").Clicked() {
+					ui.Button("上一页").OnClick(func() {
+						defer bump()
 						if rank {
 							a.loadRankingPage(key, rankOption, page-1)
 						} else {
 							a.loadCategoryPage(key, part, value, page-1)
 						}
-					}
+					})
 				}
 				if page < maxPage {
-					if ui.Button(c, "下一页").Clicked() {
+					ui.Button("下一页").OnClick(func() {
+						defer bump()
 						if rank {
 							a.loadRankingPage(key, rankOption, page+1)
 						} else {
 							a.loadCategoryPage(key, part, value, page+1)
 						}
-					}
+					})
 				}
 			})
 		}
@@ -2020,6 +2070,7 @@ func (a *App) loadExplorePages() {
 		defer cancel()
 		pages, err := a.core.ExplorePages(ctx, key)
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			if !a.exploreGen.current(ticket) {
 				a.mu.Unlock()
@@ -2132,6 +2183,7 @@ func (a *App) loadExploreAt(key string, index, page int, cursor string) {
 		defer cancel()
 		res, err := a.core.Explore(ctx, key, index, page, cursor)
 		a.win.Update(func() {
+			defer bump()
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if !a.exploreGen.current(ticket) {
@@ -2153,7 +2205,7 @@ func (a *App) loadExploreAt(key string, index, page int, cursor string) {
 
 // browseView shows a source's browses: a tab per explore page, then what it
 // returned.
-func (a *App) browseView(c *ui.Context, t *ui.Theme) {
+func (a *App) browseView(t *ui.Theme) {
 	a.mu.Lock()
 	pages := a.explorePages
 	index, page, busy := a.exploreIndex, a.explorePage, a.exploreBusy
@@ -2161,16 +2213,20 @@ func (a *App) browseView(c *ui.Context, t *ui.Theme) {
 	key := a.currentKey()
 	a.mu.Unlock()
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy && len(pages) == 0 {
-		ui.Row(c).Padding(16).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, "正在读取分类…").TextColor(t.TextMuted)
+		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("正在读取分类…").Style(style.TextColor(t.TextMuted))
 		})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(pages) == 0 {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Text(c, "这个源没有分类浏览。").TextColor(t.TextMuted)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("这个源没有分类浏览。").Style(style.TextColor(t.TextMuted))
 		})
 		return
 	}
@@ -2181,8 +2237,9 @@ func (a *App) browseView(c *ui.Context, t *ui.Theme) {
 	// A source with a single browse gets no row: one chip that is always chosen
 	// says nothing, and the iOS client already hides it in that case, so the two
 	// clients now read the same way.
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(pages) > 1 {
-		ui.Row(c).Padding(8, 16).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.Padding(8, 16), style.Gap(6), style.Align(style.Center)).Children(func() {
 			for i, p := range pages {
 				label := p.Title
 				if label == "" {
@@ -2191,65 +2248,78 @@ func (a *App) browseView(c *ui.Context, t *ui.Theme) {
 				if i == index {
 					// The chosen browse reads as the filled one; clicking it
 					// loads it again, which is what a reader expects.
-					if ui.PrimaryButton(c, label).Clicked() {
+					ui.PrimaryButton(label).OnClick(func() {
+						defer bump()
 						a.loadExplore(key, i, 1)
-					}
+					})
 					continue
 				}
-				if ui.Button(c, label).Clicked() {
+				ui.Button(label).OnClick(func() {
+					defer bump()
 					a.loadExplore(key, i, 1)
-				}
+				})
 			}
 		})
-		ui.Divider(c)
+		ui.Divider()
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy {
-		ui.Row(c).Padding(16).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, "正在加载…").TextColor(t.TextMuted)
+		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("正在加载…").Style(style.TextColor(t.TextMuted))
 		})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(res.Sections) == 0 {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Text(c, "这个分类没有内容。").TextColor(t.TextMuted)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("这个分类没有内容。").Style(style.TextColor(t.TextMuted))
 		})
 		return
 	}
 
-	ui.Scroll(c).Grow(1).Padding(12, 16).Children(func() {
+	ui.ScrollView().Style(style.Grow(1), style.Padding(12, 16)).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, section := range res.Sections {
 			if section.Title != "" {
-				ui.Text(c, section.Title).FontSize(14).Bold().Padding(8, 0)
+				ui.Text(section.Title).Style(style.FontSize(14), style.FontWeight(style.Bold), style.Padding(8, 0))
 			}
 			for _, comic := range section.Comics {
-				a.browseRow(c, t, key, comic)
+				a.browseRow(t, key, comic)
 			}
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if res.MaxPage > 0 || res.Next != "" {
-			ui.Row(c).Padding(8, 0).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(style.Padding(8, 0), style.Gap(10), style.Align(style.Center)).Children(func() {
 				if res.Next != "" {
 					// A cursor browse has no page numbers to show; the count of
 					// what has been fetched is the honest thing here.
-					ui.Textf(c, "第 %d 批", page).FontSize(12).TextColor(t.TextMuted)
+					// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Textf("第 %d 批", page).Style(style.FontSize(12), style.TextColor(t.TextMuted))
 				} else {
-					ui.Textf(c, "第 %d / %d 页", page, res.MaxPage).FontSize(12).TextColor(t.TextMuted)
+					// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Textf("第 %d / %d 页", page, res.MaxPage).Style(style.FontSize(12), style.TextColor(t.TextMuted))
 				}
-				ui.Spacer(c)
+				ui.Spacer()
 				if page > 1 {
-					if ui.Button(c, "上一页").Clicked() {
+					ui.Button("上一页").OnClick(func() {
+						defer bump()
 						a.loadExplore(key, index, page-1)
-					}
+					})
 				}
 				if res.Next != "" {
-					if ui.Button(c, "下一页").Clicked() {
+					ui.Button("下一页").OnClick(func() {
+						defer bump()
 						a.loadExploreAt(key, index, page+1, res.Next)
-					}
+					})
 				} else if page < res.MaxPage {
-					if ui.Button(c, "下一页").Clicked() {
+					ui.Button("下一页").OnClick(func() {
+						defer bump()
 						a.loadExplore(key, index, page+1)
-					}
+					})
 				}
 			})
 		}
@@ -2258,30 +2328,34 @@ func (a *App) browseView(c *ui.Context, t *ui.Theme) {
 
 // browseRow is one comic in a browse list: a small cover, its title, and a
 // button that opens it.
-func (a *App) browseRow(c *ui.Context, t *ui.Theme, key string, comic core.Comic) {
+func (a *App) browseRow(t *ui.Theme, key string, comic core.Comic) {
 	name := key + "/" + comic.ID
 	a.cover(key, comic.ID, comic.Cover)
-	ui.Row(c).Padding(6, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Width(44).Height(60).Radius(4).Background(t.Surface).Clip().Children(func() {
+	ui.Row().Style(style.Padding(6, 0), style.Gap(10), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(44), style.Height(60), style.Radius(4), style.Background(t.Surface), style.Overflow(style.Clip)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if b := a.bitmap(name); b != nil {
-				ui.Image(c, b).Fit(ui.Cover).Fill()
+				ui.Image(func() ui.ImageSource { return b }).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 			}
 		})
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, comic.Title).SingleLine()
+		ui.Column().Style(style.Gap(2), style.Grow(1)).Children(func() {
+			ui.Text(comic.Title).Style(style.SingleLine(true))
 			if comic.Subtitle != "" {
-				ui.Text(c, comic.Subtitle).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(comic.Subtitle).Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
 			}
-		}).Grow(1)
-		if ui.Button(c, "打开").Clicked() {
+		})
+		ui.Button("打开").OnClick(func() {
+			defer bump()
 			a.openComic(comic)
-		}
+		})
 	})
 }
 
 func itoa(n int) string { return fmt.Sprint(n) }
 
-func (a *App) detailsView(c *ui.Context, t *ui.Theme, busy bool) {
+func (a *App) detailsView(t *ui.Theme, busy bool) {
 	a.mu.Lock()
 	d, comic, chapters := a.detail, a.detailComic, a.detail.Chapters
 	key := a.currentKey()
@@ -2317,49 +2391,66 @@ func (a *App) detailsView(c *ui.Context, t *ui.Theme, busy bool) {
 	}
 
 	if busy {
-		ui.Row(c).Padding(16).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, "正在打开…").TextColor(t.TextMuted)
+		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("正在打开…").Style(style.TextColor(t.TextMuted))
 		})
 		return
 	}
 
-	ui.Row(c).Grow(1).AlignItems(ui.Start).Children(func() {
+	ui.Row().Style(style.Grow(1), style.Align(style.Start)).Children(func() {
 		// Cover and tags.
-		ui.Column(c).Width(240).Padding(16).Gap(10).Children(func() {
+		ui.Column().Style(style.Width(240), style.Padding(16), style.Gap(10)).Children(func() {
 			name := key + "/" + comic.ID
 			a.cover(key, comic.ID, firstNonEmpty(d.Cover, comic.Cover))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if b := a.bitmap(name); b != nil {
-				ui.Image(c, b).Fit(ui.Cover).Width(200).Height(270).Radius(8)
+				ui.Image(func() ui.ImageSource { return b }).Fit(ui.Cover).Style(style.Width(200), style.Height(270), style.Radius(8))
 			}
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, g := range d.Tags {
-				ui.Text(c, g.Name).FontSize(11).TextColor(t.TextMuted)
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(g.Name).Style(style.FontSize(11), style.TextColor(t.TextMuted))
 				// A tag is a way into the source's own search or category
 				// page, so each value is a button rather than joined text.
-				ui.Row(c).Gap(6).Wrap().Children(func() {
+				ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
 					for _, value := range g.Values {
 						value, namespace := value, g.Name
-						if ui.Button(c, value).Clicked() {
+						ui.Button(value).OnClick(func() {
+							defer bump()
 							a.tagClicked(namespace, value)
-						}
+						})
 					}
 				})
 			}
 		})
-		ui.Divider(c)
+		ui.Divider()
 		// Title, description, chapters.
-		ui.Column(c).Grow(1).Children(func() {
-			ui.Column(c).Padding(16).Gap(8).Children(func() {
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, firstNonEmpty(d.Title, comic.Title)).FontSize(20).Bold()
-					ui.Spacer(c)
+		ui.Column().Style(style.Grow(1)).Children(func() {
+			ui.Column().Style(style.Padding(16), style.Gap(8)).Children(func() {
+				ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+					ui.Text(firstNonEmpty(d.Title, comic.Title)).Style(style.FontSize(20), style.FontWeight(style.Bold))
+					ui.Spacer()
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.shelf != nil {
 						// The folder to keep this comic in; choosing another
 						// one moves a comic that is already kept.
 						names := a.folderNames()
-						sel := a.favFolder
 						if len(names) > 1 {
-							if ui.Select(c, &sel, names).Width(130).Changed() {
+							folderSig := strSignal("shelf-folder", func() string {
+								a.mu.Lock()
+								defer a.mu.Unlock()
+								return a.favFolder
+							})
+							keepSignal(folderSig, func() string {
+								if cur := a.favFolder; indexOfOption(names, cur) >= 0 {
+									return cur
+								}
+								return folderSig.Peek()
+							})
+							ui.Select(folderSig, names).Style(style.Width(130)).OnChange(func() {
+								sel := folderSig.Get()
 								a.mu.Lock()
 								a.favFolder = sel
 								query := a.query
@@ -2369,17 +2460,18 @@ func (a *App) detailsView(c *ui.Context, t *ui.Theme, busy bool) {
 									if _, err := a.shelf.Move(shelfComic(key, comic, d), sel); err != nil {
 										a.setNotice("移动失败:" + explain(err))
 									}
-									a.win.Update(func() {})
+									a.win.Update(bump)
 								}
-							}
+							})
 						}
 						label := "收藏"
 						if _, held := a.shelf.Holds(key, comic.ID); held {
 							label = "已收藏"
 						}
-						if ui.Button(c, label).Clicked() {
+						ui.Button(label).OnClick(func() {
+							defer bump()
 							a.keepComic()
-						}
+						})
 					}
 					// The source's own favorites are a different list from the
 					// local shelf, so they get their own control rather than
@@ -2387,6 +2479,7 @@ func (a *App) detailsView(c *ui.Context, t *ui.Theme, busy bool) {
 					// The source's own favorites are a different list from the
 					// local shelf, so they get their own control rather than
 					// sharing the 收藏 button.
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if srcFav.Supported {
 						if srcFav.MultiFolder && len(srcFavFolders) > 1 {
 							labels, byLabel, labelOf := folderPicker(srcFavFolders)
@@ -2394,142 +2487,172 @@ func (a *App) detailsView(c *ui.Context, t *ui.Theme, busy bool) {
 							if pick == "" && len(labels) > 0 {
 								pick = labels[0]
 							}
-							if ui.Select(c, &pick, labels).Width(120).Changed() {
+							pickSig := strSignal("srcfav-folder", func() string { return "" })
+							keepSignal(pickSig, func() string { return pick })
+							ui.Select(pickSig, labels).Style(style.Width(120)).OnChange(func() {
+								pick := pickSig.Get()
 								a.mu.Lock()
 								a.srcFavFolder = byLabel[pick]
 								a.mu.Unlock()
-							}
+								bump()
+							})
 						}
 						label := "收藏到源"
 						if len(srcFavHeld) > 0 {
 							label = "已在源收藏"
 						}
 						if srcFavBusy {
-							ui.Spinner(c)
-						} else if ui.Button(c, label).Clicked() {
-							a.toggleSourceFavorite()
+							ui.Spinner()
+						} else {
+							ui.Button(label).OnClick(func() {
+								defer bump()
+								a.toggleSourceFavorite()
+							})
 						}
 					}
 					// A source that keeps comments gets a way in; one that does
 					// not keeps the control away instead of showing an empty
 					// thread. The flag is read when the comic opens, not here.
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if canComment {
-						if ui.Button(c, "评论").Clicked() {
+						ui.Button("评论").OnClick(func() {
+							defer bump()
 							a.openComments()
-						}
+						})
 					}
-					if ui.Button(c, "返回").Clicked() {
+					ui.Button("返回").OnClick(func() {
+						defer bump()
 						a.closeDetails()
-					}
+					})
 				})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if srcFavMsg != "" {
-					ui.Text(c, srcFavMsg).FontSize(11).Selectable()
+					ui.Text(srcFavMsg).Style(style.FontSize(11)).Selectable()
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if sub := firstNonEmpty(d.Subtitle, comic.Subtitle); sub != "" {
-					ui.Text(c, sub).TextColor(t.TextMuted)
+					// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(sub).Style(style.TextColor(t.TextMuted))
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if d.Description != "" {
 					// Sources write descriptions in Markdown; a long one
 					// scrolls in a box of its own so the chapter list stays
 					// in reach.
-					ui.Scroll(c).MaxHeight(240).Padding(2).Children(func() {
-						markdown.View(c, d.Description, &a.md)
+					ui.ScrollView().Style(style.MaxHeight(240), style.Padding(2)).Children(func() {
+						markdown.View(d.Description, &a.md)
 					})
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(chapters) == 0 {
-					if ui.PrimaryButton(c, "开始阅读").Clicked() {
+					// TODO(mygo 1.0): this handler changes a.detail.Chapters, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					ui.PrimaryButton("开始阅读").OnClick(func() {
+						defer bump()
 						a.mu.Lock()
 						a.detail.Chapters = nil
 						a.mu.Unlock()
 						a.openReader(0)
-					}
+					})
 				}
 			})
-			ui.Divider(c)
-			shown, matches := filterChapters(chapters, a.chapterQuery)
-			ui.Row(c).Padding(6, 12).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Divider()
+			chapterQuerySig := a.chapterQuerySignal()
+			ui.Row().Style(style.Padding(6, 12), style.Gap(10), style.Align(style.Center)).Children(func() {
 				if len(chapters) == 0 {
 					// A gallery source declares no chapter list: the work is
 					// the single reading unit, so a chapter count and a
 					// chapter filter would both describe nothing.
-					ui.Text(c, "整部作品是一个阅读单元").FontSize(12).TextColor(t.TextMuted)
+					ui.Text("整部作品是一个阅读单元").Style(style.FontSize(12), style.TextColor(t.TextMuted))
 					return
 				}
-				ui.Textf(c, "共 %d 章", len(chapters)).FontSize(12).TextColor(t.TextMuted)
-				if a.chapterQuery != "" {
-					ui.Textf(c, "· 找到 %d 章", len(matches)).FontSize(12).TextColor(t.TextMuted)
-				}
-				// Where reading stopped, with a way back into it.
-				if markIndex >= 0 {
-					switch {
-					case lastChapter.Page > 0 && lastChapter.Percent > 0:
-						ui.Textf(c, "· 上次读到 第 %d 页 · %d%%", lastChapter.Page, lastChapter.Percent).FontSize(12).TextColor(t.Accent)
-					case lastChapter.Page > 0:
-						ui.Textf(c, "· 上次读到 第 %d 页", lastChapter.Page).FontSize(12).TextColor(t.Accent)
-					default:
-						ui.Text(c, "· 有未读完的记录").FontSize(12).TextColor(t.Accent)
+				ui.DynamicOn(func() string { return chapterQuerySig.Get() }, func(query string) {
+					_, matches := filterChapters(chapters, query)
+					ui.Textf("共 %d 章", len(chapters)).Style(style.FontSize(12), style.TextColor(t.TextMuted))
+					if query != "" {
+						ui.Textf("· 找到 %d 章", len(matches)).Style(style.FontSize(12), style.TextColor(t.TextMuted))
 					}
-					if ui.Button(c, "继续阅读").Clicked() {
-						a.openReader(markIndex)
+					// Where reading stopped, with a way back into it.
+					if markIndex >= 0 {
+						switch {
+						case lastChapter.Page > 0 && lastChapter.Percent > 0:
+							ui.Textf("· 上次读到 第 %d 页 · %d%%", lastChapter.Page, lastChapter.Percent).Style(style.FontSize(12), style.TextColor(t.Accent))
+						case lastChapter.Page > 0:
+							ui.Textf("· 上次读到 第 %d 页", lastChapter.Page).Style(style.FontSize(12), style.TextColor(t.Accent))
+						default:
+							ui.Text("· 有未读完的记录").Style(style.FontSize(12), style.TextColor(t.Accent))
+						}
+						ui.Button("继续阅读").OnClick(func() {
+							defer bump()
+							a.openReader(markIndex)
+						})
 					}
-				}
-				ui.SearchField(c, &a.chapterQuery).Placeholder("筛选章节标题").Label("筛选章节").Grow(1)
+				})
+				ui.SearchField(chapterQuerySig).OnChange(func() {
+					a.mu.Lock()
+					a.chapterQuery = chapterQuerySig.Get()
+					a.mu.Unlock()
+				}).Placeholder("筛选章节标题").Label("筛选章节").Style(style.Grow(1))
 			})
 			if len(chapters) == 0 {
 				// The work is one unit and the reader already has a way into
 				// it above, so there is no chapter list to draw.
 				return
 			}
-			if len(matches) == 0 {
-				ui.Text(c, "没有匹配的章节").Padding(12, 16).TextColor(t.TextMuted)
-				return
-			}
-			ui.List(c, nil, len(shown), func(i int) {
-				// shown keeps the chapter's index in the whole list, so the
-				// reader opens the chapter the row names.
-				idx := shown[i]
-				ch := chapters[idx]
-				label := ch.Title
-				if ch.Group != "" {
-					label = ch.Group + " · " + ch.Title
+			ui.DynamicOn(func() string { return chapterQuerySig.Get() }, func(query string) {
+				shown, matches := filterChapters(chapters, query)
+				if len(matches) == 0 {
+					ui.Text("没有匹配的章节").Style(style.Padding(12, 16), style.TextColor(t.TextMuted))
+					return
 				}
-				ui.Row(c).Padding(6, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, label).Grow(1)
-					// Mark where reading stopped.
-					if idx == markIndex {
-						ui.Text(c, "读到").FontSize(11).TextColor(t.Accent)
+				ui.List(shown, func(idx int) int { return idx }, func(idx int, r ui.ListRow) {
+					// shown keeps the chapter's index in the whole list, so the
+					// reader opens the chapter the row names.
+					ch := chapters[idx]
+					label := ch.Title
+					if ch.Group != "" {
+						label = ch.Group + " · " + ch.Title
 					}
-					if ui.Button(c, "阅读").Clicked() {
-						a.openReader(idx)
-					}
-				})
-			}).Grow(1)
+					ui.Row().Style(style.Padding(6, 16), style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Text(label).Style(style.Grow(1))
+						// Mark where reading stopped.
+						if idx == markIndex {
+							ui.Text("读到").Style(style.FontSize(11), style.TextColor(t.Accent))
+						}
+						ui.Button("阅读").OnClick(func() {
+							defer bump()
+							a.openReader(idx)
+						})
+					})
+				}).Style(style.Grow(1))
+			})
 		})
 	})
 }
 
 // readerView_ draws the reader window: chapter controls over the WebView.
-func (a *App) readerView_(c *ui.Context) {
-	t := c.Theme()
+func (a *App) readerView_() {
 	a.mu.Lock()
 	index, list, title := a.readerChapter, a.readerList, a.readerTitle
 	a.mu.Unlock()
 
-	ui.Column(c).Fill().Children(func() {
-		ui.Row(c).Padding(8, 12).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).FontSize(13).TextColor(t.TextMuted).SingleLine().Grow(1)
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Row().Style(style.Padding(8, 12), style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Text(title).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1))
 			prevOK := index > 0
 			nextOK := index+1 < len(list)
-			if ui.Button(c, "上一章").Disabled(!prevOK).Clicked() {
+			ui.Button("上一章").Disabled(!prevOK).OnClick(func() {
+				defer bump()
 				a.step(-1)
-			}
-			if ui.Button(c, "下一章").Disabled(!nextOK).Clicked() {
+			})
+			ui.Button("下一章").Disabled(!nextOK).OnClick(func() {
+				defer bump()
 				a.step(1)
-			}
+			})
 		})
-		ui.Divider(c)
+		ui.Divider()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.readerView != nil {
-			ui.WebView(c, a.readerView).Grow(1)
+			ui.WebView(a.readerView).Style(style.Grow(1))
 		}
 	})
 }

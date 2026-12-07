@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/core"
 	"github.com/laincat/nekophage/internal/probesite"
@@ -133,14 +134,17 @@ func main() {
 	mygo.App.WhenReady(func() {
 		// A web view shows inside native UI: the window's content places it.
 		win := mygo.NewWindow(mygo.WindowOptions{Title: "reader", Width: 900, Height: 1000,
-			Content: ui.View(func(c *ui.Context) {
-				ui.Column(c).Fill().Children(func() {
-					if web != nil {
-						ui.WebView(c, web).Grow(1)
-					} else {
-						ui.Text(c, "正在加载…").Padding(16)
-					}
+			Content: ui.View(func() {
+				ui.DynamicOn(func() int { return readerRedraw.Get() }, func(int) {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						if web != nil {
+							ui.WebView(web).Style(s.Grow(1))
+						} else {
+							ui.Text("正在加载…").Style(s.Padding(16))
+						}
+					})
 				})
+
 			})})
 		view, err := win.NewWebView(mygo.WebViewOptions{
 			URL: target, Page: mygo.PageOptions{Session: mygo.NewEphemeralSession()},
@@ -151,7 +155,7 @@ func main() {
 			return
 		}
 		web = view
-		win.Invalidate()
+		win.Update(func() { readerRedraw.Update(func(v int) int { return v + 1 }) })
 		go func() {
 			// The page reports its own state: a window capture shows only the
 			// native layer, not what the web engine painted, so the page is
@@ -454,3 +458,6 @@ func main() {
 	}
 	fmt.Println("done")
 }
+
+// readerRedraw runs the window body again when the web view arrives.
+var readerRedraw = ui.NewSignal(0)
