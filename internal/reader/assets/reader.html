@@ -92,6 +92,9 @@
 	<span id="title">阅读</span>
 	<span class="grow"></span>
 	<span id="count"></span>
+	<!-- Where reading is, in words: a scroll offset says nothing about a chapter,
+	     and a page has to be able to say its place when it is opened again. -->
+	<span id="place" class="where" hidden></span>
 	<progress id="progress" value="0" max="1"></progress>
 	<button id="wider" title="更宽">宽</button>
 	<button id="narrower" title="更窄">窄</button>
@@ -120,6 +123,11 @@
 	const title = q.get('title') || '阅读';
 	const prevTitle = q.get('prevtitle') || '';
 	const nextTitle = q.get('nexttitle') || '';
+	// Where the app recorded reading stopping in this chapter. The page's own
+	// storage is the same machine's, and is empty on a new device or after the
+	// data was cleared; this travels with the address.
+	const resumePage = Number(q.get('resumePage') || 0);
+	const resumePercent = Math.min(100, Math.max(0, Number(q.get('resumePercent') || 0)));
 	const ref = { source, comic, chapter };
 
 	const pages = document.getElementById('pages');
@@ -127,6 +135,7 @@
 	const end = document.getElementById('end');
 	const progress = document.getElementById('progress');
 	const count = document.getElementById('count');
+	const placeEl = document.getElementById('place');
 	document.getElementById('title').textContent = title;
 	document.title = title;
 
@@ -298,16 +307,41 @@
 		}
 		return figures.length ? figures.length : 0;
 	};
-	const reportProgress = () => {
+	// One reading of where we are, so the report to the window and the place the
+	// page shows can never disagree.
+	const readingPlace = () => {
 		const room = document.body.scrollHeight - innerHeight;
 		const percent = room > 0 ? Math.round(Math.min(1, Math.max(0, scrollY / room)) * 100) : 100;
+		return { page: currentPage(), pages: pageCount, percent: percent };
+	};
+	// The place is drawn where a person reads it, and read back as data by a
+	// probe. `第 2 / 3 页 · 55%`: the page a chapter was left on, which is what
+	// reopening has to land on.
+	let placeFrame = 0;
+	const updatePlace = () => {
+		placeFrame = 0;
+		if (!pageCount) return;
+		const at = readingPlace();
+		if (!at.page) return;
+		placeEl.dataset.page = String(at.page);
+		placeEl.dataset.pages = String(at.pages);
+		placeEl.dataset.percent = String(at.percent);
+		placeEl.textContent = '第 ' + at.page + ' / ' + at.pages + ' 页 · ' + at.percent + '%';
+		placeEl.hidden = false;
+	};
+	const queuePlace = () => { if (!placeFrame) placeFrame = requestAnimationFrame(updatePlace); };
+	addEventListener('scroll', queuePlace, { passive: true });
+	addEventListener('resize', queuePlace);
+	const reportProgress = () => {
+		const at = readingPlace();
 		const u = 'progress?' + new URLSearchParams({
 			source: ref.source, comic: ref.comic, chapter: ref.chapter,
-			page: String(currentPage()), pages: String(pageCount), percent: String(percent),
+			page: String(at.page), pages: String(at.pages), percent: String(at.percent),
 		});
 		fetch(u, { cache: 'no-store' }).catch(() => {});
 		// The window reads this for the shelf; the page keeps its own place.
-		try { localStorage.setItem(placeKey() + ':pct', String(percent)); } catch (_) {}
+		try { localStorage.setItem(placeKey() + ':pct', String(at.percent)); } catch (_) {}
+		updatePlace();
 	};
 	// The images give the page its height after the first paint, and a scroll
 	// position set before that is carried along as the layout grows: a chapter
@@ -327,14 +361,32 @@
 		}, 400);
 	}, { passive: true });
 	function restorePlace() {
-		if (place === 0) {
-			try { place = Number(localStorage.getItem(placeKey()) || 0); } catch (_) { place = 0; }
+		// The app's record of the page wins over this page's own offset. A chapter
+		// is drawn with the pages above the place unmeasured until they are
+		// scrolled to, so an offset saved on one visit lands inside a neighbouring
+		// page on the next; the page number the shelf shows does not.
+		if (!pageCount) return;
+		const room = Math.max(0, document.body.scrollHeight - innerHeight);
+		let target = 0;
+		if (resumePage > 0) {
+			target = Math.round(room * resumePercent / 100);
+			const fig = pages.children[resumePage - 1];
+			if (fig) {
+				const box = fig.getBoundingClientRect();
+				const top = box.top + scrollY;
+				if (target < top || target >= box.bottom + scrollY) target = top;
+			}
+		} else {
+			if (place === 0) {
+				try { place = Number(localStorage.getItem(placeKey()) || 0); } catch (_) { place = 0; }
+			}
+			target = place;
 		}
-		if (place <= 0) { placeSettled = true; return; }
-		if (place >= document.body.scrollHeight - innerHeight) return;
-		scrollTo(0, place);
-		if (Math.abs(scrollY - place) <= 2) placeSettled = true;
-
+		if (target <= 0) { placeSettled = true; return; }
+		if (target >= document.body.scrollHeight - innerHeight) return;
+		scrollTo(0, target);
+		if (Math.abs(scrollY - target) <= 2) placeSettled = true;
+		queuePlace();
 	}
 	function layoutReady() {
 		placePending--
@@ -378,6 +430,7 @@
 		progress.max = images.length;
 		pageCount = images.length;
 		chapterImages = images;
+		queuePlace();
 
 		let loaded = 0;
 		images.forEach((u, i) => {
@@ -397,6 +450,8 @@
 				if (img.naturalWidth > img.naturalHeight * 1.15) fig.classList.add('wide');
 				loaded++;
 				progress.value = loaded;
+				// A page takes its room here, which moves every place below it.
+				queuePlace();
 				// The end of the chapter is there from the start, so the
 				// sentinel the automatic next chapter watches never misses;
 				// this just says how much has decoded.

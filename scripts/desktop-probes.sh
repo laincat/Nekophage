@@ -136,6 +136,16 @@ go run ./cmd/readercheck -script internal/reader/testdata/loopback_source.js \
 	>"$out/reader-scroll.log" 2>&1 || rc=$?
 report "$rc" "reopening a chapter returns to its place" "$out/reader-scroll.log"
 
+# Closing the reader window destroys its page, which a reload does not: the window
+# has to be made again and the page has to come back to the chapter and page it
+# was left at. The fixture's second chapter has three pages, so "came back to the
+# chapter it was in" can be told from "opened the first chapter again".
+rc=0
+go run ./cmd/uicheck -script internal/reader/testdata/loopback_source.js \
+	-query probe -serve 18731 -open -chapter 1 -wait 8s -reopen-reader \
+	-out "$out/reader-reopen.png" >"$out/reader-reopen.log" 2>&1 || rc=$?
+report "$rc" "closing and reopening the reader returns to its chapter and page" "$out/reader-reopen.log"
+
 # Video is the one path where a window can open and show nothing: the page has
 # to keep decoding, the position has to advance on its own, and the player has
 # to report progress. A local clip through the media proxy needs no site.

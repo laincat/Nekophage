@@ -1264,7 +1264,16 @@ func (a *App) ensureReader() (*mygo.Window, error) {
 	a.readerMu.Lock()
 	defer a.readerMu.Unlock()
 	if a.readerWin != nil {
-		return a.readerWin, nil
+		// A window the user closed cannot be shown again, and its page went
+		// with it. Opening a chapter after that has to make a new one, or the
+		// reading window comes back empty and the chapter never appears. The
+		// place reading stopped at is not lost with it: the app records the page
+		// on the shelf, and the page keeps its own place in the session, which
+		// belongs to the app rather than the window.
+		if !a.readerWin.IsDestroyed() && (a.readerView == nil || !a.readerView.IsDestroyed()) {
+			return a.readerWin, nil
+		}
+		a.readerWin, a.readerView = nil, nil
 	}
 	win := presentation.NewWindowHidden("阅读", 820, 900, rerender(a.readerView_))
 	view, err := win.NewWebView(mygo.WebViewOptions{
@@ -1367,6 +1376,17 @@ func (a *App) readerURLFor(index int) string {
 	a.mu.Lock()
 	list, comic, base := a.readerList, a.readerComic, a.readerTitle
 	a.mu.Unlock()
+	key := a.currentKey()
+	// Where this chapter was left, so a reader that comes back — after the
+	// window was closed, on another machine, or with its storage cleared — opens
+	// on the page the shelf shows. Only this chapter's own record counts: the
+	// shelf keeps one position per comic, and it is the chapter that was read.
+	placeAt := func(index int) reader.Place {
+		if h, ok := a.shelfEntry(key, comic); ok && h.ChapterIndex == index {
+			return reader.Place{Page: h.Page, Percent: h.Percent}
+		}
+		return reader.Place{}
+	}
 	if len(list) == 0 {
 		// A source may describe a comic with no chapter list at all: the
 		// gallery is the single reading unit and its loadEp takes an empty
@@ -1375,8 +1395,8 @@ func (a *App) readerURLFor(index int) string {
 		if index != 0 {
 			return ""
 		}
-		return reader.ReaderURLNear(a.currentKey(), comic, "", base,
-			reader.Neighbour{}, reader.Neighbour{})
+		return reader.ReaderURLAt(key, comic, "", base,
+			reader.Neighbour{}, reader.Neighbour{}, placeAt(0))
 	}
 	if index < 0 || index >= len(list) {
 		return ""
@@ -1391,7 +1411,16 @@ func (a *App) readerURLFor(index int) string {
 		next = reader.Neighbour{ID: ch.ID, Title: ch.Title}
 	}
 	title := base + " · " + list[index].Title
-	return reader.ReaderURLNear(a.currentKey(), comic, list[index].ID, title, prev, next)
+	return reader.ReaderURLAt(key, comic, list[index].ID, title, prev, next, placeAt(index))
+}
+
+// shelfEntry is the reading position the app recorded for one comic, if there
+// is a shelf at all.
+func (a *App) shelfEntry(key, comic string) (shelf.History, bool) {
+	if a.shelf == nil {
+		return shelf.History{}, false
+	}
+	return a.shelf.HistoryEntry(key, comic)
 }
 
 // step moves the reader to the next or previous chapter.

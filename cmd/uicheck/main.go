@@ -78,6 +78,7 @@ func main() {
 	zoom := flag.Float64("zoom", 0, "lay the window out at 1/zoom its size and draw it zoom times larger, as a 125% or 150% desktop would (0 keeps 100%)")
 	out := flag.String("out", "", "where to write the capture; nothing is written when empty")
 	requireReader := flag.Bool("require-reader-shown", false, "with -chapter: fail unless the reader window actually placed its web view")
+	reopenReader := flag.Bool("reopen-reader", false, "with -chapter: read into the chapter, close the reader window for real, open it again and fail unless it returns to the same chapter and page")
 	readerOut := flag.String("reader-out", "", "with -chapter: write what the reader's web view itself shows, which is not always what the window shows")
 	wait := flag.Duration("wait", 10*time.Second, "how long the search may take")
 	openFirst := flag.Bool("open", false, "open the first result before capturing")
@@ -198,7 +199,16 @@ func main() {
 	}
 	app := ui.New(c, lib, srv)
 	jsui.Attach(app)
-	app.SetDevOptions(ui.DevOptions{WebSession: mygo.NewEphemeralSession(), Query: *query, OpenFirst: *openFirst, Zoom: float32(*zoom), Appearance: *appearance, Novel: *novel, VideoWindow: *videoWin, SettingsPage: *settingsPage, RetryDetail: *retryDetail, Browse: *browse,
+	// The reader's place lives in its own page storage, which belongs to the
+	// session. A probe session is ephemeral: its data goes when its last page
+	// closes, which is exactly what closing the reader window does, so the
+	// reopen check would then be judging the probe rather than the app. The
+	// app's own session keeps its storage on disk, and so does a named one.
+	webSession := mygo.NewEphemeralSession()
+	if *reopenReader {
+		webSession = mygo.NewSession("uicheck-reader")
+	}
+	app.SetDevOptions(ui.DevOptions{WebSession: webSession, Query: *query, OpenFirst: *openFirst, Zoom: float32(*zoom), Appearance: *appearance, Novel: *novel, VideoWindow: *videoWin, SettingsPage: *settingsPage, RetryDetail: *retryDetail, Browse: *browse,
 		ExploreIndex: *exploreIndex, ExplorePage: *explorePage, Shelf: *shelfMode, OpenChapter: *chapter, ShelfDemo: *shelfDemo, ScrollPercent: *scrollPercent,
 		AdvanceChapter: *advance, AutoNext: *autoNext, Filters: *filters, Filter: *filterPick,
 		SearchAll: *searchAll, OpenLast: *openLast, Category: *categoryShot, Rank: *rank, Favorites: *favorites, Callback: *callback,
@@ -274,6 +284,18 @@ func main() {
 					return
 				}
 				log.Printf("%s -> %s: capture: %s (%d bytes)", was, next, *out2, len(after))
+			}
+			if *reopenReader {
+				// The reader window is closed and opened again through the app's
+				// own chapter list; the page has to come back where it was left.
+				before, after, err := app.ReaderReopenForCheck()
+				log.Printf("reopen: before %s | after %s", before, after)
+				if err != nil {
+					shotErr = err
+					mygo.App.Quit()
+					return
+				}
+				log.Printf("reopen: the reader came back to the same chapter and page")
 			}
 			shotErr = inspect(data)
 			if *openFirst {
