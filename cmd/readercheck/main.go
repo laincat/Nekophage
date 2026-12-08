@@ -45,6 +45,7 @@ func main() {
 	timing := flag.Bool("timing", false, "measure WebView creation and LoadURL-to-first-image, for the prewarmed reader")
 	prewarm := flag.Bool("prewarm", false, "with -timing: create the WebView on about:blank first, wait, then load the chapter")
 	prewarmWait := flag.Duration("prewarm-wait", 3*time.Second, "with -prewarm: how long the reader is warmed before the chapter loads")
+	stateCheck := flag.Bool("state", false, "after each key, print the chapter title, the page the page reports, and the scroll offset, so a boundary can be checked without eyes")
 	keyCheck := flag.Bool("keys", false, "check that keys pressed into a control do not scroll or switch the layout, and that the same keys do scroll over the page")
 	retryCheck := flag.Bool("retry", false, "check that a page which failed says so and recovers when retried")
 	schemeFor := flag.Duration("scheme-for", 0, "after the page is ready, print its colour scheme whenever it changes, for this long: flip the desktop appearance meanwhile")
@@ -311,6 +312,37 @@ func main() {
 				// empty by design here; the retry block reads it again afterwards.
 			} else if n, ok := loaded.(float64); ok && n > 0 {
 				log.Printf("the reader rendered %v of %v pages", loaded, total)
+				if *stateCheck {
+					// The three things a boundary assertion needs, read from the page
+					// itself: which chapter, which page it says it is showing, and how
+					// far it has scrolled.
+					const state = `(function () {
+  const bar = document.getElementById('bar');
+  const label = document.querySelector('#pages .pages, #pages') ? document.title : document.title;
+  const total = document.querySelector('#bar progress') ? document.querySelector('#bar progress').max : 0;
+  const pageNow = document.querySelector('#bar .where, #bar .pos');
+  return JSON.stringify({
+    title: document.title,
+    page: pageNow ? pageNow.textContent.trim() : '',
+    total: total,
+    pos: Math.round(window.scrollY || document.documentElement.scrollTop || 0),
+    pages: document.querySelectorAll('#pages img').length
+  });
+})()`
+					reportState := func(when string) {
+						if raw, err := view.Page().Eval(state); err == nil {
+							log.Printf("state %s: %v", when, raw)
+						} else {
+							log.Printf("state %s: %v", when, err)
+						}
+					}
+					reportState("before")
+					for _, key := range []string{"ArrowUp", "k", "ArrowDown", "j", "ArrowLeft", "ArrowRight", "Home", "End"} {
+						_, _ = view.Page().Eval(fmt.Sprintf("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:%q,bubbles:true,cancelable:true})); 0", key))
+						time.Sleep(300 * time.Millisecond)
+						reportState(key)
+					}
+				}
 				if *keyCheck {
 					// Two runs of the same keys: one with a field focused, one over
 					// the page. A guard that is missing shows up as the page moving
