@@ -1198,9 +1198,7 @@ func (a *App) ensureReader() (*mygo.Window, error) {
 	if a.readerWin != nil {
 		return a.readerWin, nil
 	}
-	win := mygo.NewWindow(mygo.WindowOptions{
-		Title: "阅读", Width: 820, Height: 900, Hidden: true, Content: ui.View(rerender(a.readerView_)),
-	})
+	win := presentation.NewWindowHidden("阅读", 820, 900, rerender(a.readerView_))
 	view, err := win.NewWebView(mygo.WebViewOptions{
 		URL: "about:blank", Page: mygo.PageOptions{Session: a.dev.WebSession},
 	})

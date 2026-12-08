@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/player"
+	"github.com/laincat/nekophage/internal/presentation"
 	"github.com/laincat/nekophage/internal/shelf"
 	"github.com/laincat/veneracat-core/plugin"
 	"github.com/laincat/veneracat-core/video"
@@ -59,9 +60,7 @@ func (a *App) videoSources() []plugin.Record {
 // openVideo shows the video window, creating it once.
 func (a *App) openVideo() {
 	if a.videoWin == nil || a.videoWin.IsDestroyed() {
-		window := mygo.NewWindow(mygo.WindowOptions{
-			Title: "视频", Width: 860, Height: 720, Content: ui.View(rerender(a.videoView)),
-		})
+		window := presentation.NewWindow("视频", 860, 720, rerender(a.videoView))
 		a.mu.Lock()
 		a.videoWin = window
 		a.mu.Unlock()
@@ -339,9 +338,7 @@ func (a *App) openPlayer(play *video.Play, meta player.Meta, title string, start
 		return err
 	}
 	if a.playerWin == nil {
-		win := mygo.NewWindow(mygo.WindowOptions{
-			Title: "播放", Width: 1000, Height: 640, Content: ui.View(rerender(a.playerView_)),
-		})
+		win := presentation.NewWindow("播放", 1000, 640, rerender(a.playerView_))
 		view, err := win.NewWebView(mygo.WebViewOptions{
 			URL: "about:blank", Page: mygo.PageOptions{Session: a.dev.WebSession},
 		})

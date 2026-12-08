@@ -18,6 +18,8 @@
 param(
   [string]$ProcessName = "uicheck",
   [string]$OutDir = "build/caption-check",
+  # The window's title, when the process has more than one: "源管理", "阅读".
+  [string]$WindowTitle = "",
   [double]$Scale = 1.0,
   [switch]$SkipClose
 )
@@ -47,6 +49,23 @@ public class Raw {
   [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr p);
+  [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  public delegate bool EnumProc(IntPtr h, IntPtr p);
+  public static IntPtr Find(uint pid, string title) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows(delegate(IntPtr h, IntPtr p) {
+      uint wpid; GetWindowThreadProcessId(h, out wpid);
+      if (wpid != pid || !IsWindowVisible(h)) return true;
+      var sb = new System.Text.StringBuilder(256);
+      GetWindowText(h, sb, 256);
+      if (sb.ToString() == title) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
 
   public static void Down() { Btn(0x0002); }
   public static void Up() { Btn(0x0004); }
@@ -87,6 +106,10 @@ function Settle { Start-Sleep -Milliseconds 260 }
 $p = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 if (-not $p) { Write-Error "no window for process '$ProcessName'"; exit 2 }
 $h = $p.MainWindowHandle
+if ($WindowTitle -ne "") {
+  $h = [Raw]::Find([uint32]$p.Id, $WindowTitle)
+  if ($h -eq [IntPtr]::Zero) { Write-Error "no window titled '$WindowTitle' in process $($p.Id)"; exit 2 }
+}
 [void][Raw]::ShowWindow($h, 9)   # SW_RESTORE
 [void][Raw]::SetForegroundWindow($h)
 Settle

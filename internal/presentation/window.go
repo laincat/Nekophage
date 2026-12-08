@@ -21,7 +21,13 @@ const captionText = 12
 // NewWindow wraps a native view in the app's window. Everything about the frame
 // that the app draws itself lives here, so the windows do not each decide.
 func NewWindow(title string, width, height int, draw func()) *mygo.Window {
-	return NewWindowWithCaption(title, width, height, nil, draw)
+	return newWindow(title, width, height, false, nil, draw)
+}
+
+// NewWindowHidden is NewWindow for a window that is made before it is shown, as
+// the reader is while it waits for the first chapter.
+func NewWindowHidden(title string, width, height int, draw func()) *mygo.Window {
+	return newWindow(title, width, height, true, nil, draw)
 }
 
 // NewWindowWithCaption places caption content beside the window controls. A nil
@@ -32,10 +38,15 @@ func NewWindow(title string, width, height int, draw func()) *mygo.Window {
 // for its buttons left free. Elsewhere the desktop's own title bar is used,
 // which already matches that desktop.
 func NewWindowWithCaption(title string, width, height int, caption func(), draw func()) *mygo.Window {
+	return newWindow(title, width, height, false, caption, draw)
+}
+
+func newWindow(title string, width, height int, hidden bool, caption func(), draw func()) *mygo.Window {
 	opts := mygo.WindowOptions{
 		Title:           title,
 		Width:           width,
 		Height:          height,
+		Hidden:          hidden,
 		BackgroundColor: "light-dark(" + lightBackground + ", " + Background + ")",
 	}
 	if runtime.GOOS != "windows" {

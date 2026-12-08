@@ -9,12 +9,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/adapt"
 	"github.com/laincat/nekophage/internal/core"
 	"github.com/laincat/nekophage/internal/novel"
+	"github.com/laincat/nekophage/internal/presentation"
 	"github.com/laincat/nekophage/internal/shelf"
 	"github.com/laincat/veneracat-core/plugin"
 )
@@ -86,9 +86,7 @@ func (a *App) openNovel() {
 		return
 	}
 	p := &a.novels
-	win := mygo.NewWindow(mygo.WindowOptions{
-		Title: "小说", Width: 860, Height: 720, Content: ui.View(p.view),
-	})
+	win := presentation.NewWindow("小说", 860, 720, p.view)
 	a.novelWin = win
 	win.OnClosed(func() {
 		a.novelWin = nil
