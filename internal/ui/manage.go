@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -101,6 +102,14 @@ type manageState struct {
 	// The export half: where the file went, or why it did not.
 	backupErr    string
 	backupNotice string
+	// backupDone, backupTotal and backupSource are the import's progress, so a
+	// long import shows where it is.
+	backupDone, backupTotal int
+	backupSource            string
+	// backupFailed is what the last import could not install: which source, why,
+	// and whether trying again could help. It stays on screen until dismissed, so
+	// the result can be read and checked, not only glimpsed in a notice.
+	backupFailed []archive.FailedSource
 	lifetime     context.Context
 	cancel       context.CancelFunc
 	mu           sync.Mutex
@@ -530,6 +539,12 @@ func (a *App) backupSection(t *ui.Theme) {
 			ui.Checkbox(cookiesSig, "同时恢复登录状态(Cookie)").OnChange(func() {
 				m.backupCookies = cookiesSig.Get()
 			})
+			if m.backupBusy && m.backupTotal > 0 {
+				ui.Textf("正在导入 %d/%d：%s", m.backupDone, m.backupTotal, m.backupSource).Style(style.FontSize(12))
+			}
+			if len(m.backupFailed) > 0 {
+				a.backupFailedList()
+			}
 			if m.backupBusy {
 				ui.Spinner()
 				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -585,11 +600,54 @@ func (a *App) backupSection(t *ui.Theme) {
 			})
 		})
 	})
+	if len(m.backupFailed) > 0 {
+		a.backupFailedList()
+	}
+}
+
+// backupFailedList shows the sources an import could not install: the key, the
+// reason the installer gave, and whether it is worth trying again. A script that
+// was refused will be refused again; a download that timed out may not be.
+func (a *App) backupFailedList() {
+	m := &a.manage
+	retryable := 0
+	for _, failed := range m.backupFailed {
+		if failed.Retryable {
+			retryable++
+		}
+	}
+	ui.Column().Style(style.Padding(8, 0), style.Gap(4)).Children(func() {
+		ui.Textf("没能安装的源（%d）", len(m.backupFailed)).Style(style.FontSize(13), style.FontWeight(style.Bold))
+		for _, failed := range m.backupFailed {
+			failed := failed
+			kind := "不可重试"
+			if failed.Retryable {
+				kind = "可重试"
+			}
+			ui.Textf("%s · %s · %s", failed.Key, kind, failed.Reason).
+				Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted)).Selectable()
+		}
+		ui.Row().Style(style.Gap(8)).Children(func() {
+			if retryable > 0 {
+				ui.Button("重试可恢复的源").Disabled(m.backupBusy).OnClick(func() {
+					defer bump()
+					if m.backupImport != nil {
+						a.applyBackup()
+					}
+				})
+			}
+			ui.Button("知道了").OnClick(func() {
+				defer bump()
+				m.backupFailed = nil
+			})
+		})
+	})
 }
 
 // pickBackup asks for the file and reads it off the interface's thread.
 func (a *App) pickBackup() {
 	a.manage.backupBusy = true
+	a.manage.backupFailed = nil
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent:  a.dialogParent(),
@@ -638,14 +696,39 @@ func (a *App) applyBackup() {
 		defer cancel()
 		ctx, cancel = context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
-		result, firstErr := archive.Apply(ctx, b, a.lib, a.shelf, a.searches)
+		result, firstErr := archive.ApplyWithProgress(ctx, b, a.lib, a.shelf, a.searches, func(p archive.Progress) {
+			// The window is not redrawn until this returns, so the progress is
+			// pushed as it happens: an import of many sources would otherwise
+			// look like a still window that suddenly finished.
+			if a.manageWin == nil {
+				return
+			}
+			a.manageWin.Update(func() {
+				m := &a.manage
+				m.backupDone, m.backupTotal, m.backupSource = p.Done, p.Total, p.Source
+				bump()
+			})
+		})
 		a.manageWin.Update(func() {
 			defer bump()
 			m := &a.manage
 			m.backupBusy = false
-			m.backupImport, m.backupSum = nil, archive.Summary{}
+			m.backupDone, m.backupTotal, m.backupSource = 0, 0, ""
+			if len(result.Failed) == 0 {
+				m.backupImport, m.backupSum = nil, archive.Summary{}
+			}
 			if firstErr != nil {
+				// The sources that did not install are named in the failure
+				// itself, which the notice shows whole.
 				m.done(firstErr, "")
+			} else if len(result.Failed) > 0 {
+				// The list is kept for the section to draw: a notice that scrolls
+				// away is not something a user can act on.
+				m.backupFailed = result.Failed
+				for _, failed := range result.Failed {
+					log.Printf("nekophage: 未能安装源 %s（可重试=%v）：%s", failed.Key, failed.Retryable, failed.Reason)
+				}
+				m.done(nil, fmt.Sprintf("已导入 %d 个源；%d 个没装上，原因见下方列表", result.Sources, len(result.Failed)))
 			} else {
 				notice := fmt.Sprintf("已导入 %d 个源、%d 项源数据、%d 条阅读记录、%d 部收藏、%d 条搜索历史、%d 张图片",
 					result.Sources, result.Fields, result.History, result.Favourites, result.Searches, result.Pages)
