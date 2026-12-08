@@ -30,7 +30,9 @@ mkdir -p build
 if ! gofmt -l . >build/check-gofmt.log 2>&1; then
 	printf 'FAIL  gofmt (see build/check-gofmt.log)\n'
 	status=1
-elif grep -v '^build/' build/check-gofmt.log >build/check-gofmt-files.log; then
+# The log holds paths, so on Windows they come back with backslashes: the Core
+# checkout and the build tools live under build/ and are not this tree's source.
+elif grep -Ev '^build[/\\]' build/check-gofmt.log >build/check-gofmt-files.log; then
 	printf 'FAIL  gofmt (see build/check-gofmt-files.log)\n'
 	sed 's/^/      /' build/check-gofmt-files.log
 	status=1
