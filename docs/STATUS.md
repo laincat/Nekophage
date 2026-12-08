@@ -8,7 +8,7 @@ Nekophage 用 MyGo 绘制桌面主窗口，在单独的 WebView 中显示阅读�
 
 | 组件 | 职责 |
 |---|---|
-| internal/core 与 internal/sourceapi | 装配共享 Go 宿主。源 API 级别为 `1.16.0`，由应用与命令行共用。已验证范围只有两条：`jm` 1.9.4 与 `copy_web_routes` 2.3.2 在固定 `vensrc` 批次 `rolling-a24b26e55b1d1951` 下匿名跑通安装、搜索、详情、章节与首图解码；1.16.0 的其余能力未逐一验证，因此这不是完整兼容 1.16.0 的声明。源需要的接口若宿主没有，仍在实际调用处失败并给出自身错误。 |
+| internal/core 与 internal/sourceapi | 装配共享 Go 宿主。源 API 级别为 `1.17.0`，由应用与命令行共用。`1.17.0` 没有给源新增任何接口：源运行时 Venera-Next 的 `assets/init.js` 在 v1.16.0 与 v1.17.0 逐字节相同，其中最新接口标注 `@since 1.5.0`；差别是源读到的应用版本，以及同版文档写明的阅读顺序、稳定章节 ID 与无分章作品传空章节 ID，这三条 Core 本就照做并有 `internal/sourceapi` 的用例守着。已验证范围只有三条：`photo_deck_geinou_nude` 0.1.4、`photo_deck_gravia` 0.1.4 与 `photo_deck_idol_area` 0.1.3 在 1.17.0 下匿名跑通安装、搜索、详情、章节与首图解码；其余能力未逐一验证，因此这不是完整兼容 1.17.0 的声明。源需要的接口若宿主没有，仍在实际调用处失败并给出自身错误。 |
 | Core 的 gohost | HTTP、源分区 Cookie、JSON 数据与设置、漫画调用、源安装和记录持久化。 |
 | internal/browser | 桌面 WebView 的串行会话、Cookie 读取与验证交接。 |
 | internal/collections | 同一资料会话共用一个合集管理器。缓存、订阅刷新和兼容性判断保留于桌面端。 |
