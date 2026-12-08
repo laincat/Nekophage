@@ -251,6 +251,10 @@ type DevOptions struct {
 	// pressing the control does, so a tool can check that the choice is saved
 	// and that the next start uses it.
 	Appearance string
+	// Novel and VideoWindow open those windows without content, so a tool can
+	// photograph their caption and empty state without a book or a source.
+	Novel       bool
+	VideoWindow bool
 	// LegacyStates draws the old one-line loading and empty states, which a
 	// tool photographs to show the fallback still works.
 	LegacyStates bool
@@ -482,6 +486,12 @@ func (a *App) Run() error {
 		a.refreshSources()
 		if a.dev.Appearance != "" {
 			a.changeAppearance(appearanceSource(a.dev.Appearance))
+		}
+		if a.dev.Novel {
+			a.openNovel()
+		}
+		if a.dev.VideoWindow {
+			a.openVideo()
 		}
 		if a.dev.Browse {
 			a.setMode(1)

@@ -69,12 +69,14 @@ func main() {
 	script2 := flag.String("script2", "", "a second source script to install")
 	query := flag.String("query", "", "search keyword")
 	out2 := flag.String("out2", "", "capture again after flipping the appearance, to show the window repainting")
+	novel := flag.Bool("novel", false, "open the novel window")
+	videoWin := flag.Bool("video-window", false, "open the video window without searching")
 	report := flag.Duration("report", 0, "after the capture, keep the window up, and report what it holds every this long (for an outside driver)")
 	appearance := flag.String("appearance", "", "choose the window appearance after the window opens: dark, light or system")
 	zoom := flag.Float64("zoom", 0, "lay the window out at 1/zoom its size and draw it zoom times larger, as a 125% or 150% desktop would (0 keeps 100%)")
 	out := flag.String("out", "", "where to write the capture; nothing is written when empty")
 	requireReader := flag.Bool("require-reader-shown", false, "with -chapter: fail unless the reader window actually placed its web view")
-	readerOut := flag.String("reader-out", "", "with -reader-shown: where to write what the reader's page shows")
+	readerOut := flag.String("reader-out", "", "with -chapter: write what the reader's web view itself shows, which is not always what the window shows")
 	wait := flag.Duration("wait", 10*time.Second, "how long the search may take")
 	openFirst := flag.Bool("open", false, "open the first result before capturing")
 	browse := flag.Bool("browse", false, "capture the browse view instead of searching")
@@ -194,7 +196,7 @@ func main() {
 	}
 	app := ui.New(c, lib, srv)
 	jsui.Attach(app)
-	app.SetDevOptions(ui.DevOptions{WebSession: mygo.NewEphemeralSession(), Query: *query, OpenFirst: *openFirst, Zoom: float32(*zoom), Appearance: *appearance, Browse: *browse,
+	app.SetDevOptions(ui.DevOptions{WebSession: mygo.NewEphemeralSession(), Query: *query, OpenFirst: *openFirst, Zoom: float32(*zoom), Appearance: *appearance, Novel: *novel, VideoWindow: *videoWin, Browse: *browse,
 		ExploreIndex: *exploreIndex, ExplorePage: *explorePage, Shelf: *shelfMode, OpenChapter: *chapter, ShelfDemo: *shelfDemo, ScrollPercent: *scrollPercent,
 		AdvanceChapter: *advance, AutoNext: *autoNext, Filters: *filters, Filter: *filterPick,
 		SearchAll: *searchAll, OpenLast: *openLast, Category: *categoryShot, Rank: *rank, Favorites: *favorites, Callback: *callback,
