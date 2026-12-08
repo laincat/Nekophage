@@ -68,6 +68,8 @@ func main() {
 	script := flag.String("script", "", "source script to install")
 	script2 := flag.String("script2", "", "a second source script to install")
 	query := flag.String("query", "", "search keyword")
+	appearance := flag.String("appearance", "", "choose the window appearance after the window opens: dark, light or system")
+	zoom := flag.Float64("zoom", 0, "lay the window out at 1/zoom its size and draw it zoom times larger, as a 125% or 150% desktop would (0 keeps 100%)")
 	out := flag.String("out", "", "where to write the capture; nothing is written when empty")
 	requireReader := flag.Bool("require-reader-shown", false, "with -chapter: fail unless the reader window actually placed its web view")
 	readerOut := flag.String("reader-out", "", "with -reader-shown: where to write what the reader's page shows")
@@ -190,7 +192,7 @@ func main() {
 	}
 	app := ui.New(c, lib, srv)
 	jsui.Attach(app)
-	app.SetDevOptions(ui.DevOptions{WebSession: mygo.NewEphemeralSession(), Query: *query, OpenFirst: *openFirst, Browse: *browse,
+	app.SetDevOptions(ui.DevOptions{WebSession: mygo.NewEphemeralSession(), Query: *query, OpenFirst: *openFirst, Zoom: float32(*zoom), Appearance: *appearance, Browse: *browse,
 		ExploreIndex: *exploreIndex, ExplorePage: *explorePage, Shelf: *shelfMode, OpenChapter: *chapter, ShelfDemo: *shelfDemo, ScrollPercent: *scrollPercent,
 		AdvanceChapter: *advance, AutoNext: *autoNext, Filters: *filters, Filter: *filterPick,
 		SearchAll: *searchAll, OpenLast: *openLast, Category: *categoryShot, Rank: *rank, Favorites: *favorites, Callback: *callback,

@@ -28,6 +28,7 @@ import (
 	"github.com/laincat/nekophage/internal/collections"
 	"github.com/laincat/nekophage/internal/core"
 	"github.com/laincat/nekophage/internal/player"
+	"github.com/laincat/nekophage/internal/presentation"
 	"github.com/laincat/nekophage/internal/profile"
 	"github.com/laincat/nekophage/internal/reader"
 	"github.com/laincat/nekophage/internal/searches"
@@ -227,6 +228,10 @@ type App struct {
 	renaming  string
 	renameTo  string
 	movePick  map[string]string
+	// appearance is the window appearance the user chose, and the writes that
+	// save it are waited for before the app leaves.
+	appearance       mygo.ThemeSource
+	appearanceWrites sync.WaitGroup
 	// dev is what the tools that check the interface ask for; the app leaves
 	// it empty.
 	dev DevOptions
@@ -237,6 +242,15 @@ type App struct {
 type DevOptions struct {
 	Query     string
 	OpenFirst bool
+	// Appearance chooses the window appearance once the window is up, as
+	// pressing the control does, so a tool can check that the choice is saved
+	// and that the next start uses it.
+	Appearance string
+	// Zoom lays the window out at 1/Zoom its size and draws it Zoom times
+	// larger, the way a desktop at 125% or 150% shows it, so the tools can
+	// check text and spacing at those scales without changing this machine's
+	// display setting.
+	Zoom float32
 	// SetSetting changes one declared setting as "key=value" after the panel
 	// opens, so the tools can check that a choice is stored.
 	SetSetting string
@@ -392,13 +406,17 @@ func (a *App) Run() error {
 	a.initNovelPanel(shelfErr)
 	defer a.novels.writes.Wait()
 	defer a.novels.gen.next()
+	defer a.appearanceWrites.Wait()
 	mygo.App.WhenReady(func() {
-		a.win = mygo.NewWindow(mygo.WindowOptions{
-			Title:   "Nekophage",
-			Width:   1100,
-			Height:  760,
-			Content: ui.View(rerender(a.view)),
-		})
+		// The appearance is a window setting: it is read and applied before the
+		// first window is made, so the window never flashes the other one.
+		if prefs, ok := profile.ReadPreferences(a.settingsPath()); ok {
+			a.appearance = appearanceSource(prefs.Theme)
+		} else {
+			a.appearance = appearanceSource("")
+		}
+		mygo.Theme.SetSource(a.appearance)
+		a.win = presentation.NewWindow("Nekophage", 1100, 760, rerender(a.view))
 		if shelfErr != nil {
 			a.reportShelfError(shelfErr)
 		}
@@ -417,6 +435,9 @@ func (a *App) Run() error {
 		}
 		a.loadSettings()
 		a.refreshSources()
+		if a.dev.Appearance != "" {
+			a.changeAppearance(appearanceSource(a.dev.Appearance))
+		}
 		if a.dev.Browse {
 			a.setMode(1)
 		}
@@ -1356,6 +1377,9 @@ func (a *App) bitmap(name string) ui.ImageSource {
 func (a *App) view() {
 	c := ui.Current()
 	t := c.Theme()
+	if a.dev.Zoom > 0 && a.dev.Zoom != c.Zoom() {
+		c.SetZoom(a.dev.Zoom)
+	}
 	a.mu.Lock()
 	sources, options, open, busy, errText, notice := a.sources, a.options, a.open, a.busy, a.errText, a.notice
 	a.mu.Unlock()
@@ -1406,8 +1430,15 @@ func (a *App) view() {
 }
 
 func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
-	ui.Row().Style(style.Padding(12, 16), style.Gap(10), style.Align(style.Center)).Children(func() {
-		ui.Text("Nekophage").Style(style.FontSize(18), style.FontWeight(style.Bold))
+	// The row holds a title, a source select, the mode switch and five
+	// buttons: it wraps onto a second line rather than clipping the last one
+	// when the window is narrow or the desktop is scaled.
+	ui.Row().Style(style.Padding(12, 16), style.Gap(10), style.Align(style.Center), style.Wrap(true)).Children(func() {
+		// With the window's own caption the name is already above the content;
+		// without one, the page carries it.
+		if ui.Current().TitleBar().Peek().Height == 0 {
+			ui.Text("Nekophage").Style(style.FontSize(18), style.FontWeight(style.Bold))
+		}
 		ui.Spacer()
 		// No hint here when there are no sources: the row also holds a fixed-width
 		// mode switch, a select and buttons, so a wrapping sentence between them is
@@ -1449,6 +1480,14 @@ func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
 		ui.Button("源收藏").OnClick(func() {
 			defer bump()
 			a.setMode(4)
+		})
+		// The appearance moves into the settings page; until that page exists it
+		// is one control here, so the choice can be made and seen at once.
+		a.mu.Lock()
+		appearance := a.appearance
+		a.mu.Unlock()
+		ui.Button(appearanceLabel(appearance)).Style(style.Width(126)).OnClick(func() {
+			a.changeAppearance(nextAppearance(appearance))
 		})
 		if mode == 0 {
 			querySig := a.querySignal()
@@ -2772,12 +2811,14 @@ func (a *App) saveSettings(source, query string) {
 }
 
 // saveSettingsTo writes the remembered state to a named file, which the
-// tests use.
+// tests use. What is there is read first, so the appearance survives.
 func (a *App) saveSettingsTo(path, source, query string) {
 	a.mu.Lock()
 	folder := a.favFolder
 	a.mu.Unlock()
-	profile.WritePreferences(path, profile.Preferences{Source: source, Query: query, Folder: folder})
+	prefs, _ := profile.ReadPreferences(path)
+	prefs.Source, prefs.Query, prefs.Folder = source, query, folder
+	profile.WritePreferences(path, prefs)
 }
 
 func firstNonEmpty(vs ...string) string {

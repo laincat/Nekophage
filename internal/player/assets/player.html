@@ -5,18 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nekophage</title>
 <style>
-  :root { color-scheme: dark light; }
-  html, body { margin: 0; height: 100%; background: #101012; color: #f2f2f4;
+  :root { color-scheme: dark light;
+    --bg: #192823; --fg: #f4f3e7; --muted: #bacbc2; --line: #52695c; --accent: #b7dfb2; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #faf9f3; --fg: #192f26; --muted: #506257; --line: #adb9aa; --accent: #275e46; }
+  }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
     font: 13px/1.5 -apple-system, "Segoe UI", "PingFang SC", sans-serif; }
   #wrap { display: flex; flex-direction: column; height: 100%; }
   #stage { flex: 1; min-height: 0; background: #000; display: flex; }
   video { width: 100%; height: 100%; object-fit: contain; }
   #bar { display: flex; gap: 10px; align-items: center; padding: 8px 12px;
-    border-top: 1px solid #2a2a2e; }
-  #title { flex: 1; min-width: 0; color: #a9a9b0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    border-top: 1px solid var(--line); }
+  #title { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #subtitle-choice { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
   #subtitle-choice[hidden] { display: none; }
-  #subtitles { max-width: min(13em, 35vw); font: inherit; }
+  #subtitles { max-width: min(13em, 35vw); font: inherit; accent-color: var(--accent); }
   #err { color: #ff8686; }
 </style>
 </head>

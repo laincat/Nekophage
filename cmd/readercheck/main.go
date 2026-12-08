@@ -28,6 +28,7 @@ import (
 	"github.com/laincat/nekophage/internal/probesite"
 	"github.com/laincat/nekophage/internal/reader"
 	"github.com/laincat/nekophage/internal/sourceapi"
+	"github.com/laincat/nekophage/internal/store"
 )
 
 func main() {
@@ -46,6 +47,8 @@ func main() {
 	prewarmWait := flag.Duration("prewarm-wait", 3*time.Second, "with -prewarm: how long the reader is warmed before the chapter loads")
 	keyCheck := flag.Bool("keys", false, "check that keys pressed into a control do not scroll or switch the layout, and that the same keys do scroll over the page")
 	retryCheck := flag.Bool("retry", false, "check that a page which failed says so and recovers when retried")
+	theme := flag.String("theme", "", "reader appearance to draw with: dark, light or system; empty leaves the stored default")
+	themeDir := flag.String("theme-dir", "", "where the reader settings holding -theme are written; a temporary directory when empty")
 	flag.Parse()
 	if *script == "" || *query == "" {
 		flag.Usage()
@@ -123,7 +126,33 @@ func main() {
 	}
 	log.Printf("%s: %d pages", d.Title, len(images))
 
-	if err := mygo.Protocol.Handle(reader.Scheme, reader.New(c)); err != nil {
+	srv := reader.New(c)
+	if *theme != "" {
+		// The page asks for its theme through /config, so a captured reader has
+		// to be given one the way the app gives it: through the settings store.
+		dir := *themeDir
+		if dir == "" {
+			var err error
+			if dir, err = os.MkdirTemp("", "readercheck-theme"); err != nil {
+				log.Fatal(err)
+			}
+			defer os.RemoveAll(dir)
+		}
+		st, err := store.OpenSettings(dir)
+		if err != nil {
+			log.Fatal(err)
+		}
+		base, err := st.ReadBase()
+		if err != nil {
+			log.Fatal(err)
+		}
+		base.Reader.Theme = *theme
+		if err := st.WriteBase(base); err != nil {
+			log.Fatal(err)
+		}
+		srv.AttachSettings(st)
+	}
+	if err := mygo.Protocol.Handle(reader.Scheme, srv); err != nil {
 		log.Fatal(err)
 	}
 	target := reader.ReaderURL(rec.Key, pick.ID, chapterID, d.Title)
