@@ -15,6 +15,8 @@ type Preferences struct {
 	// Folder is the favourite folder kept last, so the next comic goes there
 	// without choosing it again.
 	Folder string `json:"folder,omitempty"`
+	// Theme is the window appearance: dark, light, or the desktop's own.
+	Theme string `json:"theme,omitempty"`
 }
 
 // ReadPreferences loads what the window remembered. A missing or unreadable
@@ -31,11 +33,30 @@ func ReadPreferences(path string) (Preferences, bool) {
 	return s, true
 }
 
-func WritePreferences(path string, s Preferences) {
+// WritePreferences saves what the window remembers. A caller that changes one
+// field reads what is there first, so the others survive.
+func WritePreferences(path string, s Preferences) error {
 	data, err := json.Marshal(s)
 	if err != nil {
-		return
+		return err
 	}
-	_ = os.MkdirAll(filepath.Dir(path), 0o755)
-	_ = os.WriteFile(path, data, 0o600)
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	// Written beside the file and renamed over it, so a crash leaves the
+	// earlier preferences rather than half of them.
+	f, err := os.CreateTemp(dir, ".ui-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }

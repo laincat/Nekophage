@@ -132,7 +132,7 @@ func (a *App) favoritesView(t *ui.Theme) {
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !sup.CanLoad {
-		ui.Text("这个源没有提供收藏列表。").Style(s.Padding(16, 16))
+		stateEmpty(emptyState{Title: "这个源没有提供收藏列表", Detail: "源没有声明源端收藏,可以在书架里看本机收藏。"})
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -162,7 +162,7 @@ func (a *App) favoritesView(t *ui.Theme) {
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(comics) == 0 {
-		ui.Text("这个收藏夹没有内容。").Style(s.Padding(16, 16))
+		stateEmpty(emptyState{Title: "这个收藏夹没有内容"})
 		return
 	}
 	ui.ScrollView().Style(s.Grow(1), s.Padding(12, 16)).Children(func() {

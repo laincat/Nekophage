@@ -136,6 +136,16 @@ go run ./cmd/readercheck -script internal/reader/testdata/loopback_source.js \
 	>"$out/reader-scroll.log" 2>&1 || rc=$?
 report "$rc" "reopening a chapter returns to its place" "$out/reader-scroll.log"
 
+# Closing the reader window destroys its page, which a reload does not: the window
+# has to be made again and the page has to come back to the chapter and page it
+# was left at. The fixture's second chapter has three pages, so "came back to the
+# chapter it was in" can be told from "opened the first chapter again".
+rc=0
+go run ./cmd/uicheck -script internal/reader/testdata/loopback_source.js \
+	-query probe -serve 18731 -open -chapter 1 -wait 8s -reopen-reader \
+	-out "$out/reader-reopen.png" >"$out/reader-reopen.log" 2>&1 || rc=$?
+report "$rc" "closing and reopening the reader returns to its chapter and page" "$out/reader-reopen.log"
+
 # Video is the one path where a window can open and show nothing: the page has
 # to keep decoding, the position has to advance on its own, and the player has
 # to report progress. A local clip through the media proxy needs no site.
@@ -184,6 +194,42 @@ go run ./cmd/uicheck -dir "$auth_work/subtitles" \
 	-video-frame "$out/video-subs-auth-frame.png" \
 	>"$out/video-subs-auth.log" 2>&1 || rc=$?
 report "$rc" "rewritten subtitle URIs keep Referer and Cookie under auth" "$out/video-subs-auth.log"
+
+# A trailer plays beside the episode, in a session of its own. What has to hold
+# is that the episode did not move: its page, the media it holds, its position,
+# its decoded audio and the subtitle track it shows. Two runs, because one
+# fixture has audio and the other the subtitles, and each is checked in the run
+# that can see it.
+rc=0
+go run ./cmd/uicheck -dir "$auth_work/trailer-audio" \
+	-video-script internal/player/testdata/hls_trailer_probe.js \
+	-video-media internal/player/testdata/hls-audio -video-audio -video-hlsjs \
+	-video-trailer -video clip -video-frame "$out/video-trailer-frame.png" \
+	>"$out/video-trailer-audio.log" 2>&1 || rc=$?
+report "$rc" "a trailer plays without moving the episode's page, position or audio" "$out/video-trailer-audio.log"
+
+rc=0
+go run ./cmd/uicheck -dir "$auth_work/trailer-subs" \
+	-video-script internal/player/testdata/hls_trailer_probe.js \
+	-video-media internal/player/testdata/hls-subs -video-hlsjs \
+	-video-subs-text '字幕渲染检查' -video-trailer -video clip \
+	-video-frame "$out/video-trailer-subs-frame.png" \
+	>"$out/video-trailer-subs.log" 2>&1 || rc=$?
+report "$rc" "a trailer plays without changing the episode's subtitle track or cue" "$out/video-trailer-subs.log"
+
+# The player window is laid out at the scale the desktop is set to, so it is
+# photographed at 100%, 125% and 150% the way the main window is. The picture
+# itself is not in a window capture; the frame read back from the page is, and
+# that is checked above.
+for scale in 1 1.25 1.5; do
+	rc=0
+	go run ./cmd/uicheck -dir "$auth_work/player-$scale" -zoom "$scale" \
+		-video-script internal/player/testdata/hls_trailer_probe.js \
+		-video-media internal/player/testdata/hls-audio -video-hlsjs -video clip \
+		-player-out "$out/player-$scale.png" -video-list-out "$out/video-list-$scale.png" \
+		>"$out/player-$scale.log" 2>&1 || rc=$?
+	report "$rc" "the player window at $scale" "$out/player-$scale.log"
+done
 
 # The native MP4 decoder is a different path from hls.js: the browser fetches the
 # file itself. Authed requests have to survive that path too, so this repeats the

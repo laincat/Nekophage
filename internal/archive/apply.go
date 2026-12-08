@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/laincat/nekophage/internal/searches"
@@ -20,12 +21,63 @@ import (
 
 type Applied struct {
 	Sources, Fields, History, Favourites, Searches, Pages, Cookies int
+	// Failed carries the sources the archive held but this client could not
+	// install: which one, why, and whether trying again could help. A summary
+	// that only says "some failed" cannot be acted on.
+	Failed []FailedSource
 }
 
+// FailedSource is one source an import could not install.
+type FailedSource struct {
+	Key    string
+	Reason string
+	// Retryable is true when the failure looks temporary — a network problem or
+	// a cancelled read — and false when the script itself was refused, which
+	// trying again will not change.
+	Retryable bool
+}
+
+// retryableFailure reports whether an install error is worth trying again.
+func retryableFailure(err error) bool {
+	if err == nil {
+		return false
+	}
+	message := strings.ToLower(err.Error())
+	for _, temporary := range []string{"timeout", "deadline", "connection", "network", "temporary", "eof", "reset by peer", "context canceled"} {
+		if strings.Contains(message, temporary) {
+			return true
+		}
+	}
+	return false
+}
+
+// Progress says how far an apply has got: what it is installing now, and how
+// many of the archive's sources are done. It is called from the apply's own
+// goroutine, so a caller shows it through its own window.
+type Progress struct {
+	Done, Total int
+	Source      string
+}
+
+// Apply imports what a backup holds. It is ApplyWithProgress without the
+// progress calls.
 func Apply(ctx context.Context, b *Backup, lib *library.Library, sh *shelf.Shelf, history *searches.Store) (Applied, error) {
+	return ApplyWithProgress(ctx, b, lib, sh, history, nil)
+}
+
+// ApplyWithProgress imports what a backup holds and reports each source as it
+// goes, so a long import is visible rather than a still window.
+func ApplyWithProgress(ctx context.Context, b *Backup, lib *library.Library, sh *shelf.Shelf, history *searches.Store, progress func(Progress)) (Applied, error) {
 	var result Applied
 	var failures error
 	failedSources := make(map[string]bool)
+	total := 0
+	for _, source := range b.Plan.Sources {
+		if source.Script != "" {
+			total++
+		}
+	}
+	done := 0
 	for _, source := range b.Plan.Sources {
 		if err := ctx.Err(); err != nil {
 			return result, errors.Join(failures, err)
@@ -33,9 +85,14 @@ func Apply(ctx context.Context, b *Backup, lib *library.Library, sh *shelf.Shelf
 		if source.Script == "" {
 			continue
 		}
+		if progress != nil {
+			progress(Progress{Done: done, Total: total, Source: source.Key})
+		}
 		_, err := lib.InstallExpecting(ctx, source.Key, plugin.TypeComic, source.Script, "backup:"+source.Key, "")
+		done++
 		if err != nil {
 			failedSources[source.Key] = true
+			result.Failed = append(result.Failed, FailedSource{Key: source.Key, Reason: err.Error(), Retryable: retryableFailure(err)})
 			failures = errors.Join(failures, fmt.Errorf("%s: %w", source.Key, err))
 			continue
 		}

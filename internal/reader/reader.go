@@ -337,6 +337,26 @@ type Neighbour struct {
 // ReaderURLNear is ReaderURL with the chapters on either side, so the page
 // can offer them and ask Go to switch.
 func ReaderURLNear(source, comicID, chapterID, title string, prev, next Neighbour) string {
+	return ReaderURLAt(source, comicID, chapterID, title, prev, next, Place{})
+}
+
+// Place is where reading stopped in a chapter, as the app recorded it: the page
+// and how far into the chapter that is. It travels in the address so a reader
+// that has no place of its own — another device, cleared data, a session that
+// was thrown away with its window — still opens on the page the shelf shows.
+//
+// A page is the part of it that can be trusted: the reader draws pages above the
+// place only when it scrolls to them, so a pixel offset saved on one visit
+// points inside a neighbouring page on the next.
+type Place struct {
+	// Page is 1-based, 0 when the app does not know it.
+	Page int
+	// Percent is how far into the chapter reading stopped, 0-100.
+	Percent int
+}
+
+// ReaderURLAt is ReaderURLNear with the place the chapter was left at.
+func ReaderURLAt(source, comicID, chapterID, title string, prev, next Neighbour, at Place) string {
 	q := url.Values{}
 	q.Set("source", source)
 	q.Set("comic", comicID)
@@ -349,6 +369,12 @@ func ReaderURLNear(source, comicID, chapterID, title string, prev, next Neighbou
 	if next.ID != "" {
 		q.Set("next", next.ID)
 		q.Set("nexttitle", next.Title)
+	}
+	if at.Page > 0 {
+		q.Set("resumePage", strconv.Itoa(at.Page))
+	}
+	if at.Percent > 0 {
+		q.Set("resumePercent", strconv.Itoa(at.Percent))
 	}
 	return Base() + "/reader?" + q.Encode()
 }

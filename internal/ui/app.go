@@ -28,6 +28,7 @@ import (
 	"github.com/laincat/nekophage/internal/collections"
 	"github.com/laincat/nekophage/internal/core"
 	"github.com/laincat/nekophage/internal/player"
+	"github.com/laincat/nekophage/internal/presentation"
 	"github.com/laincat/nekophage/internal/profile"
 	"github.com/laincat/nekophage/internal/reader"
 	"github.com/laincat/nekophage/internal/searches"
@@ -186,6 +187,16 @@ type App struct {
 	// video is the video window and its player.
 	video          videoState
 	videoSearchGen generation
+	// videoPosters remembers which posters were asked for, and videoScroll is
+	// the result list's scroll: only the rows in view ask for one.
+	videoPosters posterCache
+	videoScroll  *ui.ScrollState
+	// trailerWin and trailerView are the trailer's own player, and trailerSess
+	// its session. The episode keeps the player window and its session.
+	trailerMu      sync.Mutex
+	trailerWin     *mygo.Window
+	trailerView    *mygo.WebView
+	trailerSess    *player.Session
 	videoDetailGen generation
 	videoPlayGen   generation
 	videoWin       *mygo.Window
@@ -227,6 +238,15 @@ type App struct {
 	renaming  string
 	renameTo  string
 	movePick  map[string]string
+	// appearance is the window appearance the user chose, and the writes that
+	// save it are waited for before the app leaves.
+	appearance       mygo.ThemeSource
+	appearanceWrites sync.WaitGroup
+	// settingsWin is the app's settings window, made on demand.
+	settingsWin *mygo.Window
+	// searchFocused is whether the search field has taken the focus once; it is
+	// deliberately not reset, so a redraw cannot pull the focus back into it.
+	searchFocused bool
 	// dev is what the tools that check the interface ask for; the app leaves
 	// it empty.
 	dev DevOptions
@@ -237,6 +257,24 @@ type App struct {
 type DevOptions struct {
 	Query     string
 	OpenFirst bool
+	// Appearance chooses the window appearance once the window is up, as
+	// pressing the control does, so a tool can check that the choice is saved
+	// and that the next start uses it.
+	Appearance string
+	// Novel and VideoWindow open those windows without content, so a tool can
+	// photograph their caption and empty state without a book or a source.
+	Novel       bool
+	VideoWindow bool
+	// SettingsPage opens the app's settings window, for a photograph of it.
+	SettingsPage bool
+	// RetryDetail presses the detail page's 重试 after its first read failed,
+	// so the retry is checked against a source rather than assumed.
+	RetryDetail bool
+	// Zoom lays the window out at 1/Zoom its size and draws it Zoom times
+	// larger, the way a desktop at 125% or 150% shows it, so the tools can
+	// check text and spacing at those scales without changing this machine's
+	// display setting.
+	Zoom float32
 	// SetSetting changes one declared setting as "key=value" after the panel
 	// opens, so the tools can check that a choice is stored.
 	SetSetting string
@@ -261,6 +299,17 @@ type DevOptions struct {
 	// VideoQuit ends the app once the video probe has reported, so a tool can
 	// run it and read the exit code.
 	VideoQuit bool
+	// VideoListOut is where the video probe writes a capture of the result list,
+	// so the posters the rows asked for can be looked at rather than inferred
+	// from the requests.
+	VideoListOut string
+	// PlayerOut is where the video probe writes a capture of the player window,
+	// so the scales it is laid out at can be looked at while it holds a player.
+	PlayerOut string
+	// VideoTrailer plays the source's trailer while the episode runs and
+	// checks that the episode's page, media, position, audio and subtitle
+	// track did not change.
+	VideoTrailer bool
 	// VideoRequireSubtitles requires an active cue in a showing text track.
 	VideoRequireSubtitles bool
 	// VideoSubtitleText also checks the expected language/text, so selecting
@@ -368,6 +417,83 @@ func New(c *core.Core, lib *library.Library, srv *reader.Server) *App {
 	return a
 }
 
+// retryDetailForCheck waits for the first read of the opened comic to fail, then
+// retries it the way the button does, and reports what the page holds after.
+func (a *App) retryDetailForCheck() {
+	for i := 0; i < 100; i++ {
+		time.Sleep(100 * time.Millisecond)
+		a.mu.Lock()
+		failed := a.errText != "" && len(a.detail.Chapters) == 0 && a.open
+		key, comic := a.currentKey(), a.detailComic
+		a.mu.Unlock()
+		if !failed {
+			continue
+		}
+		log.Printf("retry: first read failed (%s), retrying through the same entry", a.errText)
+		a.reopenComic(key, comic)
+		for j := 0; j < 100; j++ {
+			time.Sleep(100 * time.Millisecond)
+			a.mu.Lock()
+			chapters, errText := len(a.detail.Chapters), a.errText
+			a.mu.Unlock()
+			if chapters > 0 || errText != "" {
+				log.Printf("retry: after retry chapters=%d err=%q", chapters, errText)
+				return
+			}
+		}
+		log.Printf("retry: nothing came back")
+		return
+	}
+	log.Printf("retry: the first read never failed")
+}
+
+// reopenComic asks for the same comic again, which is what a detail page does
+// when its first read failed. The empty Details resets the page to its loading
+// shape, so the retry is visible while it runs.
+func (a *App) reopenComic(key string, comic core.Comic) {
+	a.mu.Lock()
+	a.detail = core.Details{}
+	a.errText = ""
+	a.mu.Unlock()
+	bump()
+	go a.openComicAt(key, comic)
+}
+
+// pageTitle names where the window is, for the caption: the comic that is open,
+// or the screen.
+func (a *App) pageTitle() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.open && a.detailComic.Title != "" {
+		return a.detailComic.Title
+	}
+	switch a.mode {
+	case 1:
+		return "浏览"
+	case 2:
+		return "书架"
+	case 3:
+		return "分类"
+	case 4:
+		return "源收藏"
+	}
+	if q := strings.TrimSpace(a.query); q != "" {
+		return "搜索：" + q
+	}
+	return "搜索"
+}
+
+// captionContent is what the main window's own title bar says: the app, and
+// where in it the user is. The source selector stays in the content, where it
+// already works: a control inside a drag region is a hit-testing problem of its
+// own, and the caption is not the place to solve it.
+func (a *App) captionContent() {
+	t := ui.Current().Theme()
+	ui.Text("Nekophage").Style(style.FontSize(12), style.FontWeight(style.Medium))
+	ui.Text("·").Style(style.FontSize(12), style.TextColor(t.TextMuted))
+	ui.Text(a.pageTitle()).Style(style.FontSize(12), style.TextColor(t.TextMuted), style.NoWrap(true))
+}
+
 // reportShelfError says the shelf could not be read. It takes the lock for the
 // notice alone and lets it go before the window is asked to redraw: setNotice
 // takes that lock itself, so holding it here used to hang the window on a start
@@ -392,13 +518,18 @@ func (a *App) Run() error {
 	a.initNovelPanel(shelfErr)
 	defer a.novels.writes.Wait()
 	defer a.novels.gen.next()
+	defer a.appearanceWrites.Wait()
 	mygo.App.WhenReady(func() {
-		a.win = mygo.NewWindow(mygo.WindowOptions{
-			Title:   "Nekophage",
-			Width:   1100,
-			Height:  760,
-			Content: ui.View(rerender(a.view)),
-		})
+		// The appearance is a window setting: it is read and applied before the
+		// first window is made, so the window never flashes the other one.
+		if prefs, ok := profile.ReadPreferences(a.settingsPath()); ok {
+			a.appearance = appearanceSource(prefs.Theme)
+		} else {
+			a.appearance = appearanceSource("")
+		}
+		mygo.Theme.SetSource(a.appearance)
+		a.win = presentation.NewWindowWithCaption("Nekophage", 1100, 760,
+			rerender(a.captionContent), rerender(a.view))
 		if shelfErr != nil {
 			a.reportShelfError(shelfErr)
 		}
@@ -417,6 +548,21 @@ func (a *App) Run() error {
 		}
 		a.loadSettings()
 		a.refreshSources()
+		if a.dev.Appearance != "" {
+			a.changeAppearance(appearanceSource(a.dev.Appearance))
+		}
+		if a.dev.Novel {
+			a.openNovel()
+		}
+		if a.dev.VideoWindow {
+			a.openVideo()
+		}
+		if a.dev.SettingsPage {
+			a.openSettings()
+		}
+		if a.dev.RetryDetail {
+			go a.retryDetailForCheck()
+		}
 		if a.dev.Browse {
 			a.setMode(1)
 		}
@@ -548,7 +694,9 @@ func (a *App) Run() error {
 }
 
 // SetDevOptions drives the window from a tool. It must be called before Run.
-func (a *App) SetDevOptions(opts DevOptions) { a.dev = opts }
+func (a *App) SetDevOptions(opts DevOptions) {
+	a.dev = opts
+}
 
 // Window is the main window, once Run has made it.
 func (a *App) Window() *mygo.Window { return a.win }
@@ -1125,11 +1273,18 @@ func (a *App) ensureReader() (*mygo.Window, error) {
 	a.readerMu.Lock()
 	defer a.readerMu.Unlock()
 	if a.readerWin != nil {
-		return a.readerWin, nil
+		// A window the user closed cannot be shown again, and its page went
+		// with it. Opening a chapter after that has to make a new one, or the
+		// reading window comes back empty and the chapter never appears. The
+		// place reading stopped at is not lost with it: the app records the page
+		// on the shelf, and the page keeps its own place in the session, which
+		// belongs to the app rather than the window.
+		if !a.readerWin.IsDestroyed() && (a.readerView == nil || !a.readerView.IsDestroyed()) {
+			return a.readerWin, nil
+		}
+		a.readerWin, a.readerView = nil, nil
 	}
-	win := mygo.NewWindow(mygo.WindowOptions{
-		Title: "阅读", Width: 820, Height: 900, Hidden: true, Content: ui.View(rerender(a.readerView_)),
-	})
+	win := presentation.NewWindowHidden("阅读", 820, 900, rerender(a.readerView_))
 	view, err := win.NewWebView(mygo.WebViewOptions{
 		URL: "about:blank", Page: mygo.PageOptions{Session: a.dev.WebSession},
 	})
@@ -1230,6 +1385,17 @@ func (a *App) readerURLFor(index int) string {
 	a.mu.Lock()
 	list, comic, base := a.readerList, a.readerComic, a.readerTitle
 	a.mu.Unlock()
+	key := a.currentKey()
+	// Where this chapter was left, so a reader that comes back — after the
+	// window was closed, on another machine, or with its storage cleared — opens
+	// on the page the shelf shows. Only this chapter's own record counts: the
+	// shelf keeps one position per comic, and it is the chapter that was read.
+	placeAt := func(index int) reader.Place {
+		if h, ok := a.shelfEntry(key, comic); ok && h.ChapterIndex == index {
+			return reader.Place{Page: h.Page, Percent: h.Percent}
+		}
+		return reader.Place{}
+	}
 	if len(list) == 0 {
 		// A source may describe a comic with no chapter list at all: the
 		// gallery is the single reading unit and its loadEp takes an empty
@@ -1238,8 +1404,8 @@ func (a *App) readerURLFor(index int) string {
 		if index != 0 {
 			return ""
 		}
-		return reader.ReaderURLNear(a.currentKey(), comic, "", base,
-			reader.Neighbour{}, reader.Neighbour{})
+		return reader.ReaderURLAt(key, comic, "", base,
+			reader.Neighbour{}, reader.Neighbour{}, placeAt(0))
 	}
 	if index < 0 || index >= len(list) {
 		return ""
@@ -1254,7 +1420,16 @@ func (a *App) readerURLFor(index int) string {
 		next = reader.Neighbour{ID: ch.ID, Title: ch.Title}
 	}
 	title := base + " · " + list[index].Title
-	return reader.ReaderURLNear(a.currentKey(), comic, list[index].ID, title, prev, next)
+	return reader.ReaderURLAt(key, comic, list[index].ID, title, prev, next, placeAt(index))
+}
+
+// shelfEntry is the reading position the app recorded for one comic, if there
+// is a shelf at all.
+func (a *App) shelfEntry(key, comic string) (shelf.History, bool) {
+	if a.shelf == nil {
+		return shelf.History{}, false
+	}
+	return a.shelf.HistoryEntry(key, comic)
 }
 
 // step moves the reader to the next or previous chapter.
@@ -1356,23 +1531,41 @@ func (a *App) bitmap(name string) ui.ImageSource {
 func (a *App) view() {
 	c := ui.Current()
 	t := c.Theme()
+	if a.dev.Zoom > 0 && a.dev.Zoom != c.Zoom() {
+		c.SetZoom(a.dev.Zoom)
+	}
 	a.mu.Lock()
 	sources, options, open, busy, errText, notice := a.sources, a.options, a.open, a.busy, a.errText, a.notice
+	results := a.results
+	chapters := len(a.detail.Chapters)
 	a.mu.Unlock()
 	loading := 0
 	if a.jsui != nil {
 		loading = a.jsui.LoadingCount()
 	}
 
+	// The search body draws its own failure and its own empty screen, so the
+	// one-line notices above would say the same thing twice. Only the "no
+	// results" notice is dropped this way: anything else still belongs in the
+	// line, where it is not repeated.
+	bodyShowsEmpty := a.mode == 0 && !open && busy == "" && len(results) == 0
+	bodyShowsError := bodyShowsEmpty && errText != "" ||
+		(open && errText != "" && chapters == 0)
+	// A search's "no results" belongs to the results grid: on another screen, or
+	// where the grid draws its own empty state, it would describe the wrong
+	// thing.
+	suppressNotice := strings.HasPrefix(notice, "没有结果") &&
+		(bodyShowsEmpty || a.mode != 0 || open)
+
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		a.header(t, sources, options)
 
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if errText != "" {
+		if errText != "" && !bodyShowsError {
 			ui.Text(errText).Style(style.TextColor(style.RGB(224, 49, 49)), style.Padding(12, 16)).Selectable()
 		}
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if notice != "" {
+		if notice != "" && !suppressNotice {
 			ui.Text(notice).Style(style.TextColor(style.Palette.TextMuted), style.Padding(12, 16))
 		}
 		if loading > 0 {
@@ -1406,8 +1599,15 @@ func (a *App) view() {
 }
 
 func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
-	ui.Row().Style(style.Padding(12, 16), style.Gap(10), style.Align(style.Center)).Children(func() {
-		ui.Text("Nekophage").Style(style.FontSize(18), style.FontWeight(style.Bold))
+	// The row holds a title, a source select, the mode switch and five
+	// buttons: it wraps onto a second line rather than clipping the last one
+	// when the window is narrow or the desktop is scaled.
+	ui.Row().Style(style.Padding(12, 16), style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
+		// With the window's own caption the name is already above the content;
+		// without one, the page carries it.
+		if ui.Current().TitleBar().Peek().Height == 0 {
+			ui.Text("Nekophage").Style(style.FontSize(18), style.FontWeight(style.Bold))
+		}
 		ui.Spacer()
 		// No hint here when there are no sources: the row also holds a fixed-width
 		// mode switch, a select and buttons, so a wrapping sentence between them is
@@ -1417,7 +1617,7 @@ func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
 			// The list shows each source's name; the index picks its key.
 			selSig := strSignal("source", func() string { return "" })
 			keepSignal(selSig, func() string { return a.sourceLabel(sources) })
-			ui.Select(selSig, options).Style(style.Width(170)).OnChange(func() {
+			ui.Select(selSig, options).Style(style.Width(148)).OnChange(func() {
 				sel := selSig.Get()
 				if i := indexOfOption(options, sel); i >= 0 && i < len(sources) {
 					a.mu.Lock()
@@ -1439,20 +1639,15 @@ func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
 		}
 		mode := a.mode
 		modeSig := a.modeSignal()
-		ui.Segmented(modeSig, "搜索", "浏览", "书架").Style(style.Width(180)).Label("模式").OnChange(func() {
+		// Every screen the window has is one segment: the two that used to be
+		// buttons beside the switch are the same choice, and the row has to fit
+		// on one line.
+		ui.Segmented(modeSig, "搜索", "浏览", "书架", "分类", "收藏").Style(style.Width(288)).Label("模式").OnChange(func() {
 			a.setMode(modeSig.Get())
-		})
-		ui.Button("分类").OnClick(func() {
-			defer bump()
-			a.setMode(3)
-		})
-		ui.Button("源收藏").OnClick(func() {
-			defer bump()
-			a.setMode(4)
 		})
 		if mode == 0 {
 			querySig := a.querySignal()
-			ui.SearchField(querySig).OnChange(func() {
+			field := ui.SearchField(querySig).OnChange(func() {
 				a.mu.Lock()
 				a.query = querySig.Get()
 				a.mu.Unlock()
@@ -1460,6 +1655,14 @@ func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
 				defer bump()
 				a.startSearch()
 			}).Style(style.Width(190))
+			// The field takes the focus when the screen is first shown and there
+			// is nothing typed yet: coming back to a half-typed query must not
+			// interrupt it, and a redraw must not pull the focus out of whatever
+			// else the user is in.
+			if !a.searchFocused && strings.TrimSpace(querySig.Peek()) == "" {
+				a.searchFocused = true
+				field.AutoFocus()
+			}
 
 			ui.Button("搜索").OnClick(func() {
 				defer bump()
@@ -1497,21 +1700,20 @@ func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
 				})
 			}
 		}
+		// The three windows that are not a screen of this one live behind one
+		// menu, so the row stays a row at 1100 and at a scaled desktop.
+		ui.MenuButton("更多", func(m *ui.Menu) {
+			m.Item("AI").OnClick(func() { a.openAI(); bump() })
+			m.Item("视频").OnClick(func() { a.openVideo(); bump() })
+			m.Item("小说").OnClick(func() { a.openNovel(); bump() })
+		})
 		ui.Button("源管理").OnClick(func() {
 			defer bump()
 			a.openManage()
 		})
-		ui.Button("AI").OnClick(func() {
+		ui.Button("设置").OnClick(func() {
 			defer bump()
-			a.openAI()
-		})
-		ui.Button("视频").OnClick(func() {
-			defer bump()
-			a.openVideo()
-		})
-		ui.Button("小说").OnClick(func() {
-			defer bump()
-			a.openNovel()
+			a.openSettings()
 		})
 	})
 	ui.Divider()
@@ -1546,22 +1748,28 @@ func (a *App) resultsView(t *ui.Theme, busy bool) {
 	a.mu.Lock()
 	results := a.results
 	page, maxPage := a.page, a.maxPage
+	errText := a.errText
 	a.mu.Unlock()
 
 	if busy {
-		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.Spinner()
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在搜索…").Style(style.TextColor(t.TextMuted))
-		})
+		stateSkeletonGrid()
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(results) == 0 {
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("输入关键词搜索,或从“源管理”添加一个漫画源。").Style(style.TextColor(t.TextMuted))
-			a.recentSearches(t)
+		// The empty screen and the failure are drawn by the body here, so the
+		// one-line notice above does not repeat them (see view). Both offer the
+		// same start again, not a second path to it.
+		retry := stateAction{Label: "重试", Do: a.startSearch}
+		if errText != "" {
+			stateError(errText, retry)
+			return
+		}
+		stateEmpty(emptyState{
+			Title:   "还没有结果",
+			Detail:  "输入关键词搜索,或从“源管理”添加一个漫画源。",
+			Actions: []stateAction{retry},
+			Extra:   func() { a.recentSearches(t) },
 		})
 		return
 	}
@@ -1842,11 +2050,7 @@ func (a *App) categoryView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !loaded {
-		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.Spinner()
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在读取分类…").Style(style.TextColor(t.TextMuted))
-		})
+		stateSkeletonRows(6)
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -1929,19 +2133,12 @@ func (a *App) categoryView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy {
-		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.Spinner()
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在加载…").Style(style.TextColor(t.TextMuted))
-		})
+		stateSkeletonRows(6)
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(comics) == 0 {
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("这个分类没有内容。").Style(style.TextColor(t.TextMuted))
-		})
+		stateEmpty(emptyState{Title: "这个分类没有内容", Detail: "换一个分类或翻回上一页。"})
 		return
 	}
 	ui.ScrollView().Style(style.Grow(1), style.Padding(12, 16)).Children(func() {
@@ -2188,6 +2385,14 @@ func (a *App) ReaderForCheck() *mygo.WebView {
 // search produced, the title of the first, and the sentence shown when it failed.
 // A capture cannot tell a rendered grid from an empty one, so a tool needs the
 // numbers the window is actually drawing from.
+// QueryForCheck is what the search field holds and what the window is doing,
+// so a driver outside the process can tell whether its keys landed.
+func (a *App) QueryForCheck() (query, busy string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.query, a.busy
+}
+
 func (a *App) SearchForCheck() (count int, firstTitle, errText string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -2267,11 +2472,7 @@ func (a *App) browseView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy && len(pages) == 0 {
-		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.Spinner()
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在读取分类…").Style(style.TextColor(t.TextMuted))
-		})
+		stateSkeletonRows(6)
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -2317,11 +2518,7 @@ func (a *App) browseView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy {
-		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.Spinner()
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在加载…").Style(style.TextColor(t.TextMuted))
-		})
+		stateSkeletonRows(6)
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -2443,11 +2640,19 @@ func (a *App) detailsView(t *ui.Theme, busy bool) {
 	}
 
 	if busy {
-		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.Spinner()
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在打开…").Style(style.TextColor(t.TextMuted))
-		})
+		stateSkeletonPanel()
+		return
+	}
+
+	// A source that failed to open this comic leaves no chapters: say so here,
+	// where the way back is, rather than only in the line above.
+	a.mu.Lock()
+	errText := a.errText
+	a.mu.Unlock()
+	if errText != "" && len(chapters) == 0 {
+		stateError(errText, stateAction{Label: "重试", Do: func() {
+			a.reopenComic(key, comic)
+		}})
 		return
 	}
 
@@ -2459,6 +2664,13 @@ func (a *App) detailsView(t *ui.Theme, busy bool) {
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if b := a.bitmap(name); b != nil {
 				ui.Image(func() ui.ImageSource { return b }).Fit(ui.Cover).Style(style.Width(200), style.Height(270), style.Radius(8))
+			} else {
+				// The cover is a box of its own from the start: a page that
+				// jumps when the picture arrives is what this avoids, and a
+				// source with no cover gets a drawn one instead of a hole.
+				ui.Box().Style(style.Width(200), style.Height(270)).Children(func() {
+					stateArtwork(firstNonEmpty(d.Title, comic.Title), 200, 270)
+				})
 			}
 			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, g := range d.Tags {
@@ -2772,12 +2984,14 @@ func (a *App) saveSettings(source, query string) {
 }
 
 // saveSettingsTo writes the remembered state to a named file, which the
-// tests use.
+// tests use. What is there is read first, so the appearance survives.
 func (a *App) saveSettingsTo(path, source, query string) {
 	a.mu.Lock()
 	folder := a.favFolder
 	a.mu.Unlock()
-	profile.WritePreferences(path, profile.Preferences{Source: source, Query: query, Folder: folder})
+	prefs, _ := profile.ReadPreferences(path)
+	prefs.Source, prefs.Query, prefs.Folder = source, query, folder
+	profile.WritePreferences(path, prefs)
 }
 
 func firstNonEmpty(vs ...string) string {

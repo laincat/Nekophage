@@ -1,7 +1,9 @@
 // A comic source with no site behind it: the chapter's pages live on
 // 127.0.0.1:18731, which `cmd/readercheck -serve` fills with one tall PNG per
-// path. Two pages, because the double-page layout cannot be measured on a
-// one-page chapter — `-layout` used to need a real source for that reason.
+// path. Two pages in the first chapter, because the double-page layout cannot be
+// measured on a one-page chapter — `-layout` used to need a real source for that
+// reason — and a second chapter so a check can tell which chapter a reader came
+// back to.
 class LoopbackPages extends ComicSource {
   name = "Loopback Pages"
   key = "loopback_pages"
@@ -19,13 +21,19 @@ class LoopbackPages extends ComicSource {
 
   comic = {
     // Chapters are a map of id to title, and a chapter's pages come back from
-    // loadEp: that is the shape Core reads for v2 sources.
+    // loadEp: that is the shape Core reads for v2 sources. Two chapters, because
+    // "the reader came back to the chapter it was left in" cannot be told from
+    // "the reader opened the first chapter again" on a comic that has one.
     loadInfo: async (id) => ({
       id, title: "Loopback Comic", tags: {},
-      chapters: {"1": "Chapter 1"},
+      chapters: {"1": "Chapter 1", "2": "Chapter 2"},
     }),
-    loadEp: async () => ({
-      images: ["http://127.0.0.1:18731/1.png", "http://127.0.0.1:18731/2.png"],
+    // The second chapter has three pages and the first two, so the place says
+    // which chapter it belongs to as well as where in it.
+    loadEp: async (comicID, chapterID) => ({
+      images: chapterID === "2"
+        ? ["http://127.0.0.1:18731/1.png", "http://127.0.0.1:18731/2.png", "http://127.0.0.1:18731/3.png"]
+        : ["http://127.0.0.1:18731/1.png", "http://127.0.0.1:18731/2.png"],
     }),
     // A thread and a favourites list, so the probes that need one are not
     // forced to borrow a script from another repository. Both answer from the

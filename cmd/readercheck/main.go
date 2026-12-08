@@ -28,6 +28,7 @@ import (
 	"github.com/laincat/nekophage/internal/probesite"
 	"github.com/laincat/nekophage/internal/reader"
 	"github.com/laincat/nekophage/internal/sourceapi"
+	"github.com/laincat/nekophage/internal/store"
 )
 
 func main() {
@@ -44,8 +45,12 @@ func main() {
 	timing := flag.Bool("timing", false, "measure WebView creation and LoadURL-to-first-image, for the prewarmed reader")
 	prewarm := flag.Bool("prewarm", false, "with -timing: create the WebView on about:blank first, wait, then load the chapter")
 	prewarmWait := flag.Duration("prewarm-wait", 3*time.Second, "with -prewarm: how long the reader is warmed before the chapter loads")
+	stateCheck := flag.Bool("state", false, "after each key, print the chapter title, the page the page reports, and the scroll offset, so a boundary can be checked without eyes")
 	keyCheck := flag.Bool("keys", false, "check that keys pressed into a control do not scroll or switch the layout, and that the same keys do scroll over the page")
 	retryCheck := flag.Bool("retry", false, "check that a page which failed says so and recovers when retried")
+	schemeFor := flag.Duration("scheme-for", 0, "after the page is ready, print its colour scheme whenever it changes, for this long: flip the desktop appearance meanwhile")
+	theme := flag.String("theme", "", "reader appearance to draw with: dark, light or system; empty leaves the stored default")
+	themeDir := flag.String("theme-dir", "", "where the reader settings holding -theme are written; a temporary directory when empty")
 	flag.Parse()
 	if *script == "" || *query == "" {
 		flag.Usage()
@@ -123,7 +128,33 @@ func main() {
 	}
 	log.Printf("%s: %d pages", d.Title, len(images))
 
-	if err := mygo.Protocol.Handle(reader.Scheme, reader.New(c)); err != nil {
+	srv := reader.New(c)
+	if *theme != "" {
+		// The page asks for its theme through /config, so a captured reader has
+		// to be given one the way the app gives it: through the settings store.
+		dir := *themeDir
+		if dir == "" {
+			var err error
+			if dir, err = os.MkdirTemp("", "readercheck-theme"); err != nil {
+				log.Fatal(err)
+			}
+			defer os.RemoveAll(dir)
+		}
+		st, err := store.OpenSettings(dir)
+		if err != nil {
+			log.Fatal(err)
+		}
+		base, err := st.ReadBase()
+		if err != nil {
+			log.Fatal(err)
+		}
+		base.Reader.Theme = *theme
+		if err := st.WriteBase(base); err != nil {
+			log.Fatal(err)
+		}
+		srv.AttachSettings(st)
+	}
+	if err := mygo.Protocol.Handle(reader.Scheme, srv); err != nil {
 		log.Fatal(err)
 	}
 	target := reader.ReaderURL(rec.Key, pick.ID, chapterID, d.Title)
@@ -253,6 +284,20 @@ func main() {
 				time.Sleep(250 * time.Millisecond)
 			}
 			log.Printf("reader page ready=%v after waiting for its figures", ready)
+			if *schemeFor > 0 && ready {
+				// The page's own answer, not the app's: prefers-color-scheme is what
+				// the reader's CSS follows when its theme is the system's.
+				const probe = `(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') + ' ' + getComputedStyle(document.documentElement).backgroundColor`
+				last := ""
+				for deadline := time.Now().Add(*schemeFor); time.Now().Before(deadline); time.Sleep(400 * time.Millisecond) {
+					if got, err := view.Page().Eval(probe); err == nil {
+						if now := fmt.Sprint(got); now != last {
+							log.Printf("page scheme: %s", now)
+							last = now
+						}
+					}
+				}
+			}
 			if !ready {
 				// Fail here. The window can look perfectly healthy while its page
 				// never finished loading; every check below drives that page, so
@@ -267,6 +312,37 @@ func main() {
 				// empty by design here; the retry block reads it again afterwards.
 			} else if n, ok := loaded.(float64); ok && n > 0 {
 				log.Printf("the reader rendered %v of %v pages", loaded, total)
+				if *stateCheck {
+					// The three things a boundary assertion needs, read from the page
+					// itself: which chapter, which page it says it is showing, and how
+					// far it has scrolled.
+					const state = `(function () {
+  const bar = document.getElementById('bar');
+  const label = document.querySelector('#pages .pages, #pages') ? document.title : document.title;
+  const total = document.querySelector('#bar progress') ? document.querySelector('#bar progress').max : 0;
+  const pageNow = document.querySelector('#bar .where, #bar .pos');
+  return JSON.stringify({
+    title: document.title,
+    page: pageNow ? pageNow.textContent.trim() : '',
+    total: total,
+    pos: Math.round(window.scrollY || document.documentElement.scrollTop || 0),
+    pages: document.querySelectorAll('#pages img').length
+  });
+})()`
+					reportState := func(when string) {
+						if raw, err := view.Page().Eval(state); err == nil {
+							log.Printf("state %s: %v", when, raw)
+						} else {
+							log.Printf("state %s: %v", when, err)
+						}
+					}
+					reportState("before")
+					for _, key := range []string{"ArrowUp", "k", "ArrowDown", "j", "ArrowLeft", "ArrowRight", "Home", "End"} {
+						_, _ = view.Page().Eval(fmt.Sprintf("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:%q,bubbles:true,cancelable:true})); 0", key))
+						time.Sleep(300 * time.Millisecond)
+						reportState(key)
+					}
+				}
 				if *keyCheck {
 					// Two runs of the same keys: one with a field focused, one over
 					// the page. A guard that is missing shows up as the page moving

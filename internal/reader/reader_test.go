@@ -29,6 +29,31 @@ func TestReaderURLRoundTrip(t *testing.T) {
 	}
 }
 
+// The place the app recorded travels in the address, so a reader with no stored
+// place of its own still opens on the page the shelf shows. A reader that does
+// not know it says nothing rather than zero, which would mean the first page.
+func TestReaderURLCarriesThePlaceReadingStoppedAt(t *testing.T) {
+	u, err := url.Parse(ReaderURLAt("t", "c1", "ep", "标题", Neighbour{}, Neighbour{},
+		Place{Page: 4, Percent: 12}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	if q.Get("resumePage") != "4" || q.Get("resumePercent") != "12" {
+		t.Fatalf("place = %v", q)
+	}
+	none, err := url.Parse(ReaderURLNear("t", "c1", "ep", "标题", Neighbour{}, Neighbour{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := none.Query()["resumePage"]; ok {
+		t.Errorf("an unknown place still asked for a page: %s", none)
+	}
+	if _, ok := none.Query()["resumePercent"]; ok {
+		t.Errorf("an unknown place still asked for a percentage: %s", none)
+	}
+}
+
 func TestImageURLCarriesTheImageInBase64(t *testing.T) {
 	original := "https://img.test/a/b.jpg?x=1&y=2"
 	u, err := url.Parse(ImageURL("t", "c1", "ep", original))
@@ -69,7 +94,14 @@ func TestPageIsSelfContained(t *testing.T) {
 		`id="keep"`, "keep?",
 		// The layout controls: two pages at a time and a right-first order.
 		`id="spread"`, `id="dir"`, "#pages.spread", "#pages.spread.rtl",
-		"figure.wide", "nkreader.spread", "nkreader.dir"} {
+		"figure.wide", "nkreader.spread", "nkreader.dir",
+		// Where reading is, said by the page itself: a chapter title and a
+		// scroll offset cannot answer whether reopening landed on the same
+		// page, and a probe needs a node to read rather than a guess.
+		`id="place"`, "readingPlace", "dataset.page", "dataset.pages", "dataset.percent",
+		// Where the app recorded reading stopping, which is what comes back
+		// when the page has no stored place of its own.
+		"resumePage", "resumePercent"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}

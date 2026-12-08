@@ -68,9 +68,18 @@ func main() {
 	script := flag.String("script", "", "source script to install")
 	script2 := flag.String("script2", "", "a second source script to install")
 	query := flag.String("query", "", "search keyword")
+	out2 := flag.String("out2", "", "capture again after flipping the appearance, to show the window repainting")
+	novel := flag.Bool("novel", false, "open the novel window")
+	retryDetail := flag.Bool("retry-detail", false, "with -open: retry the detail page once after its first read failed, and report what came back")
+	settingsPage := flag.Bool("settings-page", false, "open the app settings window")
+	videoWin := flag.Bool("video-window", false, "open the video window without searching")
+	report := flag.Duration("report", 0, "after the capture, keep the window up, and report what it holds every this long (for an outside driver)")
+	appearance := flag.String("appearance", "", "choose the window appearance after the window opens: dark, light or system")
+	zoom := flag.Float64("zoom", 0, "lay the window out at 1/zoom its size and draw it zoom times larger, as a 125% or 150% desktop would (0 keeps 100%)")
 	out := flag.String("out", "", "where to write the capture; nothing is written when empty")
 	requireReader := flag.Bool("require-reader-shown", false, "with -chapter: fail unless the reader window actually placed its web view")
-	readerOut := flag.String("reader-out", "", "with -reader-shown: where to write what the reader's page shows")
+	reopenReader := flag.Bool("reopen-reader", false, "with -chapter: read into the chapter, close the reader window for real, open it again and fail unless it returns to the same chapter and page")
+	readerOut := flag.String("reader-out", "", "with -chapter: write what the reader's web view itself shows, which is not always what the window shows")
 	wait := flag.Duration("wait", 10*time.Second, "how long the search may take")
 	openFirst := flag.Bool("open", false, "open the first result before capturing")
 	browse := flag.Bool("browse", false, "capture the browse view instead of searching")
@@ -116,11 +125,14 @@ func main() {
 	videoScript := flag.String("video-script", "", "video source script to install")
 	videoQuery := flag.String("video", "", "search the video window for this text, open the first result and play it")
 	videoFrame := flag.String("video-frame", "", "where to write the frame read back from the player")
+	playerOut := flag.String("player-out", "", "where to write a capture of the player window, for the scales it is laid out at")
+	videoListOut := flag.String("video-list-out", "", "where to write a capture of the video result list, posters included")
 	videoMedia := flag.String("video-media", "", "MP4 or fixture directory to serve on 127.0.0.1:18732")
 	videoAuth := flag.Bool("video-auth", false, "require fixture Referer and a Cookie obtained at /login for every media request")
 	videoHLS := flag.Bool("video-hlsjs", false, "verify the bundled HLS.js decoder even where native HLS is available")
 	videoNative := flag.Bool("video-native", false, "force the browser's own HLS decoder, to exercise the fallback")
 	videoAudio := flag.Bool("video-audio", false, "require a positive decoded-audio byte counter after playback")
+	videoTrailer := flag.Bool("video-trailer", false, "play the source's trailer beside the episode and fail unless the episode's page, media, position, audio and subtitle track are unchanged")
 	videoSubs := flag.Bool("video-subs", false, "require active subtitle text on a showing track")
 	videoSubsText := flag.String("video-subs-text", "", "require this text in the active subtitle cue")
 	// dir reuses a profile, so the shelf and installed sources carry over
@@ -190,14 +202,23 @@ func main() {
 	}
 	app := ui.New(c, lib, srv)
 	jsui.Attach(app)
-	app.SetDevOptions(ui.DevOptions{WebSession: mygo.NewEphemeralSession(), Query: *query, OpenFirst: *openFirst, Browse: *browse,
+	// The reader's place lives in its own page storage, which belongs to the
+	// session. A probe session is ephemeral: its data goes when its last page
+	// closes, which is exactly what closing the reader window does, so the
+	// reopen check would then be judging the probe rather than the app. The
+	// app's own session keeps its storage on disk, and so does a named one.
+	webSession := mygo.NewEphemeralSession()
+	if *reopenReader {
+		webSession = mygo.NewSession("uicheck-reader")
+	}
+	app.SetDevOptions(ui.DevOptions{WebSession: webSession, Query: *query, OpenFirst: *openFirst, Zoom: float32(*zoom), Appearance: *appearance, Novel: *novel, VideoWindow: *videoWin, SettingsPage: *settingsPage, RetryDetail: *retryDetail, Browse: *browse,
 		ExploreIndex: *exploreIndex, ExplorePage: *explorePage, Shelf: *shelfMode, OpenChapter: *chapter, ShelfDemo: *shelfDemo, ScrollPercent: *scrollPercent,
 		AdvanceChapter: *advance, AutoNext: *autoNext, Filters: *filters, Filter: *filterPick,
 		SearchAll: *searchAll, OpenLast: *openLast, Category: *categoryShot, Rank: *rank, Favorites: *favorites, Callback: *callback,
 		Tag:      *tag,
 		KeepPage: *keepPage, Favourite: *favourite, OpenSettings: *settingsShot, BackupCookies: *backupCookies,
 		SetSetting: *setSetting, AI: *aiShot, AITest: *aiTest, AIPrompt: *aiPrompt, AIModel: *aiModel,
-		Video: *videoQuery, VideoOut: *videoFrame, VideoQuit: *videoQuery != "", VideoForceHLS: *videoHLS, VideoForceNative: *videoNative, VideoRequireAudio: *videoAudio, VideoRequireSubtitles: *videoSubs || *videoSubsText != "", VideoSubtitleText: *videoSubsText})
+		Video: *videoQuery, VideoOut: *videoFrame, VideoQuit: *videoQuery != "", VideoForceHLS: *videoHLS, VideoForceNative: *videoNative, VideoRequireAudio: *videoAudio, VideoTrailer: *videoTrailer, PlayerOut: *playerOut, VideoListOut: *videoListOut, VideoRequireSubtitles: *videoSubs || *videoSubsText != "", VideoSubtitleText: *videoSubsText})
 
 	if *videoMedia != "" {
 		stop, err := serveMedia(*videoMedia, "127.0.0.1:18732", *videoAuth)
@@ -247,6 +268,37 @@ func main() {
 					mygo.App.Quit()
 					return
 				}
+			}
+			if *out2 != "" && err == nil {
+				was := app.AppearanceForCheck()
+				next := "light"
+				if was == mygo.ThemeLight {
+					next = "dark"
+				}
+				app.SetAppearanceForCheck(next)
+				time.Sleep(700 * time.Millisecond)
+				after, err2 := app.Window().CapturePage()
+				if err2 == nil && *out2 != "" {
+					err2 = os.WriteFile(*out2, after, 0o644)
+				}
+				if err2 != nil {
+					shotErr = err2
+					mygo.App.Quit()
+					return
+				}
+				log.Printf("%s -> %s: capture: %s (%d bytes)", was, next, *out2, len(after))
+			}
+			if *reopenReader {
+				// The reader window is closed and opened again through the app's
+				// own chapter list; the page has to come back where it was left.
+				before, after, err := app.ReaderReopenForCheck()
+				log.Printf("reopen: before %s | after %s", before, after)
+				if err != nil {
+					shotErr = err
+					mygo.App.Quit()
+					return
+				}
+				log.Printf("reopen: the reader came back to the same chapter and page")
 			}
 			shotErr = inspect(data)
 			if *openFirst {
@@ -390,7 +442,16 @@ func main() {
 			// the run then ends on its own or when the process is stopped.
 			if *hold > 0 {
 				log.Printf("holding the windows for %s", *hold)
-				time.Sleep(*hold)
+				if *report > 0 {
+					// A driver outside the process injects the clicks and keys;
+					// this is how it learns whether they landed.
+					for deadline := time.Now().Add(*hold); time.Now().Before(deadline); time.Sleep(*report) {
+						query, busy := app.QueryForCheck()
+						log.Printf("report: query=%q busy=%q", query, busy)
+					}
+				} else {
+					time.Sleep(*hold)
+				}
 			}
 			mygo.App.Quit()
 		}()
