@@ -8,7 +8,7 @@ Nekophage 用 MyGo 绘制桌面主窗口，在单独的 WebView 中显示阅读�
 
 | 组件 | 职责 |
 |---|---|
-| internal/core 与 internal/sourceapi | 装配共享 Go 宿主。源 API 级别为 `1.17.0`，由应用与命令行共用。`1.17.0` 没有给源新增任何接口：源运行时 Venera-Next 的 `assets/init.js` 在 v1.16.0 与 v1.17.0 逐字节相同，其中最新接口标注 `@since 1.5.0`；差别是源读到的应用版本，以及同版文档写明的阅读顺序、稳定章节 ID 与无分章作品传空章节 ID，这三条 Core 本就照做并有 `internal/sourceapi` 的用例守着。已验证范围只有三条：`photo_deck_geinou_nude` 0.1.4、`photo_deck_gravia` 0.1.4 与 `photo_deck_idol_area` 0.1.3 在 1.17.0 下匿名跑通安装、搜索、详情、章节与首图解码；其余能力未逐一验证，因此这不是完整兼容 1.17.0 的声明。源需要的接口若宿主没有，仍在实际调用处失败并给出自身错误。 |
+| internal/core 与 internal/sourceapi | 装配共享 Go 宿主。源 API 级别为 `1.17.0`，由应用与命令行共用。`1.17.0` 没有给源新增任何接口：源运行时 Venera-Next 的 `assets/init.js` 在 v1.16.0 与 v1.17.0 逐字节相同，其中最新接口标注 `@since 1.5.0`；差别是源读到的应用版本，以及同版文档写明的阅读顺序、稳定章节 ID 与无分章作品传空章节 ID，这三条 Core 本就照做并有 `internal/sourceapi` 的用例守着（依据与复核命令见 [源 API 级别页](https://github.com/laincat/VeneraCat-Core/blob/main/docs/SOURCE-API-LEVELS.md)）。已验证范围只有三条：`photo_deck_geinou_nude` 0.1.4、`photo_deck_gravia` 0.1.4 与 `photo_deck_idol_area` 0.1.3 在 1.17.0 下匿名跑通安装、搜索、详情、章节与首图解码；其余能力未逐一验证，因此这不是完整兼容 1.17.0 的声明。源需要的接口若宿主没有，仍在实际调用处失败并给出自身错误。 |
 | Core 的 gohost | HTTP、源分区 Cookie、JSON 数据与设置、漫画调用、源安装和记录持久化。 |
 | internal/browser | 桌面 WebView 的串行会话、Cookie 读取与验证交接。 |
 | internal/collections | 同一资料会话共用一个合集管理器。缓存、订阅刷新和兼容性判断保留于桌面端。 |
@@ -34,7 +34,7 @@ Nekophage 用 MyGo 绘制桌面主窗口，在单独的 WebView 中显示阅读�
 | `sh scripts/check.sh` | 代码格式、实际链接的 Core 检出、vet、race 与双语文档；`.github/workflows/ci.yml` 在每次 push 与 PR 时于 Windows 和 macOS 上运行同一套检查。 |
 | `sh scripts/macos-run.sh` | macOS 实跑:从源码构建并启动 app、真实 WebView 阅读器解码、冷/预建续读计时、无窗口 Core 图片管道与资料写入回读;CI 的 `macos-run` 作业执行它。 |
 | `go test github.com/laincat/veneracat-core/gohost/...` | Cookie 分区与写盘、传输与转义、源安装识别及失败恢复、漫画契约。 |
-| `sh scripts/desktop-probes.sh` | WebView 登录、验证与关闭、真实解码、读写书架、播放器与字幕。 |
+| `sh scripts/desktop-probes.sh` | WebView 登录、验证与关闭、真实解码、读写书架、播放器与字幕；章节列表两端的上/下一话边界（首章无上一话、末章无下一话且不离开本章）。需真实窗口。 |
 | `sh scripts/reader-probe.sh` 与 `--layout` | 默认使用回环章节。通过解码页数和双页位置验收。 |
 | `sh scripts/login-probe.sh` | 正常、超时、回调失败、迟到 Cookie 和关窗。 |
 | `go run ./cmd/verifycheck browser -mode clear` 或 `-mode dismiss` | 验证窗口的 Cookie、User-Agent 和关闭行为。 |
@@ -42,6 +42,10 @@ Nekophage 用 MyGo 绘制桌面主窗口，在单独的 WebView 中显示阅读�
 | `go run ./cmd/importcheck -file ARCHIVE -dir PROFILE -apply` | 在指定资料目录运行与 UI 相同的备份应用；恢复 Cookie 另加 `-cookies`。 |
 | `sh scripts/live-contracts.sh` | 使用 `NK_OFFICIAL_SRC` 提供外部源，覆盖版本门槛、Cookie 交接、登出、回调与标签。 |
 | `sh scripts/live-sources.sh` 或 `sh scripts/live-sources.sh browse` | 使用 `NK_LIVE_DIR` 跑实站阅读或浏览。用 `NK_LIVE_REPEAT` 增加采样。 |
+| `powershell -File scripts/windows-caption-check.ps1` | 用注入的真实鼠标键盘驱动自绘标题栏：拖拽、双击最大化与还原、三个系统键、右下缩放、键入落到内容；需真实桌面与真实输入。 |
+| `powershell -File scripts/retry-click.ps1` | 详情页首读失败后，用真实鼠标点「重试」，看页面是否回来；坐标随布局变，需真实桌面。 |
+
+`desktop-probes.sh`、`windows-caption-check.ps1` 与 `retry-click.ps1` 都要真实桌面和真实输入，不进无头 CI；无显示器跑的仍是 `sh scripts/check.sh`（以及 macOS 作业里的 `scripts/macos-run.sh`）。
 
 发行入口为 `scripts/package-windows.py`、`scripts/installer-windows.nsi` 和 `scripts/package-macos.sh`。用 `scripts/fetch-core.sh` 同步 Core，或传本地检出路径。生成的版本戳可通过 `Nekophage -version` 回读。
 

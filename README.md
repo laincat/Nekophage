@@ -26,6 +26,10 @@ go run .
 - [编译与打包](docs/DEVELOPMENT.md)
 - [验证状态](docs/STATUS.md)
 
+## 依赖维护
+
+Dependabot 每周检查 Go 模块与 Actions,patch/minor 各合成一个 PR、major 单独看,**不自动合并**,配置见 `.github/dependabot.yml`。
+
 ## 许可证
 
 LGPL-3.0-or-later,附 App Store / DRM 例外,见 [LICENSE](LICENSE);LGPL 引用的 GPL-3.0 全文见 [COPYING](COPYING)。
