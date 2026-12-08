@@ -159,6 +159,38 @@ func (a *App) ReaderReopenForCheck() (before, after readerPlace, err error) {
 	return before, after, nil
 }
 
+// ReaderPlaceForCheck reports where the app's own reader says it is, and which
+// of its chapter buttons it offers. Both edges of the chapter list can be
+// checked with it: the first chapter has a next and no previous, the last the
+// other way round, and neither may leave the chapter it is in.
+func (a *App) ReaderPlaceForCheck() (string, error) {
+	var view *mygo.WebView
+	for i := 0; i < 400; i++ {
+		if view = a.ReaderForCheck(); view != nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if view == nil {
+		return "", fmt.Errorf("the reader window was never opened")
+	}
+	at, err := waitForReaderPlace(view, 40*time.Second)
+	if err != nil {
+		return "", err
+	}
+	nav, err := view.Page().Eval(`(function () {
+  return [['prev', document.getElementById('prev')], ['next', document.getElementById('next')]]
+    .map(function (pair) {
+      var el = pair[1];
+      return pair[0] + '=' + (el ? (el.hidden ? 'hidden' : 'shown') : 'absent');
+    }).join(',');
+})()`)
+	if err != nil {
+		return "", fmt.Errorf("reading the chapter buttons: %w", err)
+	}
+	return fmt.Sprintf("%s | %s | %v", at.Chapter, at.Text, nav), nil
+}
+
 // waitForReaderPlace waits until the page reports a place and stops moving, so
 // that a read taken while the chapter is still growing is not compared with
 // one taken after it settled.

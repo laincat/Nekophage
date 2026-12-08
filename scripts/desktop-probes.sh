@@ -195,6 +195,28 @@ go run ./cmd/uicheck -dir "$auth_work/subtitles" \
 	>"$out/video-subs-auth.log" 2>&1 || rc=$?
 report "$rc" "rewritten subtitle URIs keep Referer and Cookie under auth" "$out/video-subs-auth.log"
 
+# Both edges of a chapter list: the first chapter offers a next and no previous,
+# the last the other way round, and neither leaves the chapter it is in. The keys
+# at those edges are checked by readercheck -state -chapter, which reads the page
+# itself; this reads the app's own reader, where the buttons come from the list.
+for pick in 0 1; do
+	rc=0
+	go run ./cmd/uicheck -script internal/reader/testdata/loopback_source.js \
+		-query probe -serve 18731 -open -chapter "$pick" -wait 8s -reader-place \
+		-out "$out/reader-edge-$pick.png" >"$out/reader-edge-$pick.log" 2>&1 || rc=$?
+	if [ "$rc" -eq 0 ]; then
+		case "$pick" in
+		0) want='prev=hidden,next=shown' ;;
+		*) want='prev=shown,next=hidden' ;;
+		esac
+		if ! grep -q "$want" "$out/reader-edge-$pick.log"; then
+			printf 'FAIL  the reader edge at chapter %s: wanted %s\n' "$pick" "$want" >&2
+			rc=1
+		fi
+	fi
+	report "$rc" "the reader's chapter edge at chapter $pick" "$out/reader-edge-$pick.log"
+done
+
 # A trailer plays beside the episode, in a session of its own. What has to hold
 # is that the episode did not move: its page, the media it holds, its position,
 # its decoded audio and the subtitle track it shows. Two runs, because one

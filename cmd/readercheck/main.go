@@ -46,6 +46,7 @@ func main() {
 	prewarm := flag.Bool("prewarm", false, "with -timing: create the WebView on about:blank first, wait, then load the chapter")
 	prewarmWait := flag.Duration("prewarm-wait", 3*time.Second, "with -prewarm: how long the reader is warmed before the chapter loads")
 	stateCheck := flag.Bool("state", false, "after each key, print the chapter title, the page the page reports, and the scroll offset, so a boundary can be checked without eyes")
+	chapterPick := flag.Int("chapter", 0, "which chapter of the comic to open, counting only those with pages: 0 is the first, -1 the last")
 	keyCheck := flag.Bool("keys", false, "check that keys pressed into a control do not scroll or switch the layout, and that the same keys do scroll over the page")
 	retryCheck := flag.Bool("retry", false, "check that a page which failed says so and recovers when retried")
 	schemeFor := flag.Duration("scheme-for", 0, "after the page is ready, print its colour scheme whenever it changes, for this long: flip the desktop appearance meanwhile")
@@ -106,8 +107,16 @@ func main() {
 		log.Fatalf("details: %v", err)
 	}
 	// Some chapters carry no pages; take the first that has some.
-	var chapterID string
-	var images []string
+	// Chapters are read until one with pages is found; -chapter says which of
+	// those to open, so the first and the last chapter of a comic can both be
+	// checked for what their edges do.
+	type readChapter struct {
+		id     string
+		title  string
+		index  int
+		images []string
+	}
+	var withPages []readChapter
 	for i, ch := range d.Chapters {
 		if i >= 10 {
 			break
@@ -119,13 +128,21 @@ func main() {
 		if err != nil || len(got) == 0 {
 			continue
 		}
-		chapterID, images = ch.ID, got
-		log.Printf("chapter %d %q: %d pages", i, ch.Title, len(got))
-		break
+		withPages = append(withPages, readChapter{id: ch.ID, title: ch.Title, index: i, images: got})
 	}
-	if len(images) == 0 {
+	if len(withPages) == 0 {
 		log.Fatal("no chapter of the first comic had pages")
 	}
+	want := *chapterPick
+	if want < 0 {
+		want = len(withPages) - 1
+	}
+	if want >= len(withPages) {
+		log.Fatalf("-chapter %d: only %d chapters have pages", *chapterPick, len(withPages))
+	}
+	chapterID, images := withPages[want].id, withPages[want].images
+	log.Printf("chapter %d %q: %d pages (%d of %d chapters with pages)", withPages[want].index,
+		withPages[want].title, len(images), want+1, len(withPages))
 	log.Printf("%s: %d pages", d.Title, len(images))
 
 	srv := reader.New(c)
@@ -326,7 +343,12 @@ func main() {
     page: pageNow ? pageNow.textContent.trim() : '',
     total: total,
     pos: Math.round(window.scrollY || document.documentElement.scrollTop || 0),
-    pages: document.querySelectorAll('#pages img').length
+    pages: document.querySelectorAll('#pages img').length,
+    nav: [['prev', document.getElementById('prev')], ['next', document.getElementById('next')]]
+      .map(function (pair) {
+        var el = pair[1];
+        return pair[0] + '=' + (el ? (el.hidden ? 'hidden' : 'shown') : 'absent');
+      }).join(',')
   });
 })()`
 					reportState := func(when string) {

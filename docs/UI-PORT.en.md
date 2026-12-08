@@ -33,7 +33,7 @@ The test is "would the user place and minimise this on its own", not how large i
 - The three states (loading, empty, failed) are drawn in one place, in the palette's tones rather than a literal red.
 - A loading screen keeps the shape of what is coming: a grid, a list of rows, or a detail panel, chosen per screen.
 - A failure says what failed, offers the way back, and leaves its text selectable; one failed line inside a panel uses `stateErrorLine`.
-- The old one-line loading fallback was removed in C8: `NK_STATE_VIEWS`, `DevOptions.LegacyStates` and the second drawing of the same states are gone, and the six call sites draw their skeleton directly.
+- The old one-line loading fallback was removed in C8: its environment variable, the development option that also chose it, and the second drawing of the same states are gone, and the six call sites draw their skeleton directly. The names live in the ledger outside the repository, so a search for them in this tree stays empty.
 
 ## Reader: place and reopening
 
