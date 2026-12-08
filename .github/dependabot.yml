@@ -1,0 +1,44 @@
+# Dependabot: one weekly pass over the Go modules and the Actions this
+# repository uses. Patch and minor bumps are grouped, so a week of updates comes
+# as one PR per ecosystem; a major version is a decision, not a patch, and stays
+# separate. Nothing merges itself — CI is the gate, and a person merges the
+# green PR.
+#
+# Two things are reviews rather than routine merges, and the file says so where
+# Dependabot will read it: Core is a local `replace` to ./build/core (that moves
+# with scripts/fetch-core.sh, not with a version), and MyGo is pinned on purpose
+# — its window, input and rendering behaviour is the app's interface, so a MyGo
+# PR needs the desktop probes, not just a green build.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      time: "09:00"
+      timezone: Asia/Hong_Kong
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+    labels: [dependencies]
+    assignees: [laincat]
+    groups:
+      go-patch-minor:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      time: "09:00"
+      timezone: Asia/Hong_Kong
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+    labels: [dependencies]
+    assignees: [laincat]
+    groups:
+      actions-patch-minor:
+        patterns: ["*"]
+        update-types: [minor, patch]
