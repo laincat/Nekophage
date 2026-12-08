@@ -443,6 +443,10 @@
 
 	// j/k and the arrows scroll, Home and End jump, as a reader expects.
 	window.addEventListener('keydown', (e) => {
+		// A key pressed into a control is that control's: typing in a field or
+		// tabbing to a button must not also turn a page or switch the layout.
+		if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+		if (e.target.closest && e.target.closest('button,a,input,select,textarea,[contenteditable]')) return;
 		const page = innerHeight * 0.9;
 		switch (e.key) {
 			case 'j': case 'ArrowDown': scrollBy(0, 80); break;

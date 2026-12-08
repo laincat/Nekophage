@@ -44,6 +44,7 @@ func main() {
 	timing := flag.Bool("timing", false, "measure WebView creation and LoadURL-to-first-image, for the prewarmed reader")
 	prewarm := flag.Bool("prewarm", false, "with -timing: create the WebView on about:blank first, wait, then load the chapter")
 	prewarmWait := flag.Duration("prewarm-wait", 3*time.Second, "with -prewarm: how long the reader is warmed before the chapter loads")
+	keyCheck := flag.Bool("keys", false, "check that keys pressed into a control do not scroll or switch the layout, and that the same keys do scroll over the page")
 	retryCheck := flag.Bool("retry", false, "check that a page which failed says so and recovers when retried")
 	flag.Parse()
 	if *script == "" || *query == "" {
@@ -266,6 +267,43 @@ func main() {
 				// empty by design here; the retry block reads it again afterwards.
 			} else if n, ok := loaded.(float64); ok && n > 0 {
 				log.Printf("the reader rendered %v of %v pages", loaded, total)
+				if *keyCheck {
+					// Two runs of the same keys: one with a field focused, one over
+					// the page. A guard that is missing shows up as the page moving
+					// in the first case, which is what a reader types into a field
+					// and finds the chapter jumping under it.
+					script := `(function () {
+  const input = document.createElement('input');
+  input.style.position = 'fixed'; input.style.top = '0'; input.style.left = '0'; input.style.width = '80px';
+  input.id = 'nk-key-probe';
+  document.body.appendChild(input);
+  const send = (target, key) => target.dispatchEvent(new KeyboardEvent('keydown', {key: key, bubbles: true, cancelable: true}));
+  const pos = () => Math.round(window.scrollY || document.documentElement.scrollTop || 0);
+  input.focus();
+  // Focusing scrolls an element into view; the input is fixed at the top so the
+  // measurement below is the reader's own scroll and nothing else.
+  const before = {pos: pos()};
+  for (const k of ['d','r','a','j','End']) send(input, k);
+  const inField = {pos: pos()};
+  document.body.focus();
+  send(document.body, 'End');
+  const overPage = {pos: pos()};
+  input.remove();
+  return JSON.stringify({before: before, inField: inField, overPage: overPage});
+})()`
+					raw, err := view.Page().Eval(script)
+					if err != nil {
+						checkErr = fmt.Errorf("key probe: %w", err)
+					} else {
+						log.Printf("keys: %v", raw)
+						text := fmt.Sprint(raw)
+						if strings.Contains(text, `"inField":{"pos":0}`) && !strings.Contains(text, `"overPage":{"pos":0}`) {
+							log.Printf("keys: a focused control keeps them, the page takes them")
+						} else {
+							checkErr = fmt.Errorf("keys reached the reader while a control had the focus: %s", text)
+						}
+					}
+				}
 			} else {
 				checkErr = fmt.Errorf("no image decoded: images=%v decoded=%v", total, loaded)
 			}
