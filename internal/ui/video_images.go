@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"hash/fnv"
+	"strconv"
 	"sync"
 
 	"github.com/laincat/veneracat-core/video"
@@ -42,6 +44,14 @@ func videoTrailer(item video.Item) *video.Play {
 		return nil
 	}
 	return play
+}
+
+// videoArtName is the cache key of one poster. Ids repeat between providers, so
+// the key carries the provider and the address.
+func videoArtName(key, url string) string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(url))
+	return "video/" + key + "/" + strconv.FormatUint(h.Sum64(), 16)
 }
 
 // posterCache remembers which posters were asked for. A window rebuilds its body

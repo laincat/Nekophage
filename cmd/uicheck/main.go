@@ -125,11 +125,14 @@ func main() {
 	videoScript := flag.String("video-script", "", "video source script to install")
 	videoQuery := flag.String("video", "", "search the video window for this text, open the first result and play it")
 	videoFrame := flag.String("video-frame", "", "where to write the frame read back from the player")
+	playerOut := flag.String("player-out", "", "where to write a capture of the player window, for the scales it is laid out at")
+	videoListOut := flag.String("video-list-out", "", "where to write a capture of the video result list, posters included")
 	videoMedia := flag.String("video-media", "", "MP4 or fixture directory to serve on 127.0.0.1:18732")
 	videoAuth := flag.Bool("video-auth", false, "require fixture Referer and a Cookie obtained at /login for every media request")
 	videoHLS := flag.Bool("video-hlsjs", false, "verify the bundled HLS.js decoder even where native HLS is available")
 	videoNative := flag.Bool("video-native", false, "force the browser's own HLS decoder, to exercise the fallback")
 	videoAudio := flag.Bool("video-audio", false, "require a positive decoded-audio byte counter after playback")
+	videoTrailer := flag.Bool("video-trailer", false, "play the source's trailer beside the episode and fail unless the episode's page, media, position, audio and subtitle track are unchanged")
 	videoSubs := flag.Bool("video-subs", false, "require active subtitle text on a showing track")
 	videoSubsText := flag.String("video-subs-text", "", "require this text in the active subtitle cue")
 	// dir reuses a profile, so the shelf and installed sources carry over
@@ -215,7 +218,7 @@ func main() {
 		Tag:      *tag,
 		KeepPage: *keepPage, Favourite: *favourite, OpenSettings: *settingsShot, BackupCookies: *backupCookies,
 		SetSetting: *setSetting, AI: *aiShot, AITest: *aiTest, AIPrompt: *aiPrompt, AIModel: *aiModel,
-		Video: *videoQuery, VideoOut: *videoFrame, VideoQuit: *videoQuery != "", VideoForceHLS: *videoHLS, VideoForceNative: *videoNative, VideoRequireAudio: *videoAudio, VideoRequireSubtitles: *videoSubs || *videoSubsText != "", VideoSubtitleText: *videoSubsText})
+		Video: *videoQuery, VideoOut: *videoFrame, VideoQuit: *videoQuery != "", VideoForceHLS: *videoHLS, VideoForceNative: *videoNative, VideoRequireAudio: *videoAudio, VideoTrailer: *videoTrailer, PlayerOut: *playerOut, VideoListOut: *videoListOut, VideoRequireSubtitles: *videoSubs || *videoSubsText != "", VideoSubtitleText: *videoSubsText})
 
 	if *videoMedia != "" {
 		stop, err := serveMedia(*videoMedia, "127.0.0.1:18732", *videoAuth)

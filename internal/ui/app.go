@@ -187,6 +187,16 @@ type App struct {
 	// video is the video window and its player.
 	video          videoState
 	videoSearchGen generation
+	// videoPosters remembers which posters were asked for, and videoScroll is
+	// the result list's scroll: only the rows in view ask for one.
+	videoPosters posterCache
+	videoScroll  *ui.ScrollState
+	// trailerWin and trailerView are the trailer's own player, and trailerSess
+	// its session. The episode keeps the player window and its session.
+	trailerMu      sync.Mutex
+	trailerWin     *mygo.Window
+	trailerView    *mygo.WebView
+	trailerSess    *player.Session
 	videoDetailGen generation
 	videoPlayGen   generation
 	videoWin       *mygo.Window
@@ -289,6 +299,17 @@ type DevOptions struct {
 	// VideoQuit ends the app once the video probe has reported, so a tool can
 	// run it and read the exit code.
 	VideoQuit bool
+	// VideoListOut is where the video probe writes a capture of the result list,
+	// so the posters the rows asked for can be looked at rather than inferred
+	// from the requests.
+	VideoListOut string
+	// PlayerOut is where the video probe writes a capture of the player window,
+	// so the scales it is laid out at can be looked at while it holds a player.
+	PlayerOut string
+	// VideoTrailer plays the source's trailer while the episode runs and
+	// checks that the episode's page, media, position, audio and subtitle
+	// track did not change.
+	VideoTrailer bool
 	// VideoRequireSubtitles requires an active cue in a showing text track.
 	VideoRequireSubtitles bool
 	// VideoSubtitleText also checks the expected language/text, so selecting

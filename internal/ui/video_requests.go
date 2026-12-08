@@ -115,6 +115,9 @@ func (a *App) startVideoPage(more bool) {
 		a.video.results, a.video.next = nil, ""
 		a.video.searchQuery, a.video.resultsKey = query, key
 		a.video.busy = "正在搜索…"
+		// A new list is a new set of posters: the answers kept for the last one
+		// would stop this one from ever asking.
+		a.videoPosters.reset()
 	}
 	a.video.errText, a.video.notice = "", ""
 	a.mu.Unlock()

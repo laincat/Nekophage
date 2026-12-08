@@ -344,3 +344,62 @@ func TestSubtitleChoiceRoundTripAndValidation(t *testing.T) {
 		t.Fatalf("HEAD subtitle = %d", resp.StatusCode)
 	}
 }
+
+// A trailer plays as a second session beside the episode. It must leave the
+// record alone: no position filed under the episode, and no subtitle choice of
+// its own replacing the viewer's.
+func TestQuietSessionKeepsOutOfTheRecord(t *testing.T) {
+	media := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "media-bytes")
+	}))
+	defer media.Close()
+	server, err := NewServer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	var progress, choices int
+	server.OnProgress = func(Meta, Progress) { progress++ }
+	server.OnSubtitle = func(Meta, Subtitle) { choices++ }
+	server.Subtitle = func(Meta) (Subtitle, bool) { return Subtitle{Name: "English", Language: "en"}, true }
+	session, err := server.Open(httpSource{client: http.DefaultClient}, "probe",
+		testPlay(t, media.URL, video.FormatMP4), Meta{Source: "probe", ItemID: "clip", Title: "Trailer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	session.Quiet()
+	prefix := session.URL("Probe trailer", 0)
+	prefix = prefix[:strings.Index(prefix, "/play")]
+
+	resp, err := http.Post(prefix+"/progress", "application/json", strings.NewReader(`{"time":12.5,"duration":30,"paused":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("quiet progress POST = %d; a trailer still reports, it is just not filed", resp.StatusCode)
+	}
+	resp, err = http.Post(prefix+"/subtitle", "application/json", strings.NewReader(`{"name":"Japanese","language":"ja"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if progress != 0 || choices != 0 {
+		t.Fatalf("a quiet session wrote to the record: progress %d, subtitle choices %d", progress, choices)
+	}
+	// And it does not read the episode's choice either: a trailer's subtitles are
+	// its own, not the one the viewer picked for the episode.
+	body, err := http.Get(prefix + "/subtitle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer body.Body.Close()
+	var answer map[string]any
+	if err := json.NewDecoder(body.Body).Decode(&answer); err != nil {
+		t.Fatal(err)
+	}
+	if answer["chosen"] != false {
+		t.Fatalf("a quiet session restored the episode's subtitle choice: %v", answer)
+	}
+}

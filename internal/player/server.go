@@ -106,6 +106,19 @@ type Session struct {
 
 	mu   sync.Mutex
 	meta Meta
+	// quiet keeps this session out of the record: a trailer is watched, not
+	// resumed, and it must not move the episode's position or subtitle choice.
+	quiet bool
+}
+
+// Quiet makes the session keep no record of what is watched. A trailer plays
+// beside the episode as a second session; without this its progress reports
+// would be filed under the same episode and its subtitle choice would replace
+// the one the viewer made.
+func (s *Session) Quiet() {
+	s.mu.Lock()
+	s.quiet = true
+	s.mu.Unlock()
 }
 
 // Open starts a session for one play declaration. The returned page URL is
@@ -257,7 +270,10 @@ func (s *Session) serveProgress(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.server.OnProgress != nil {
+	s.mu.Lock()
+	quiet := s.quiet
+	s.mu.Unlock()
+	if !quiet && s.server.OnProgress != nil {
 		s.server.OnProgress(meta, progress)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -294,7 +310,10 @@ func (s *Session) serveSubtitle(w http.ResponseWriter, r *http.Request) {
 			Chosen bool `json:"chosen"`
 			Subtitle
 		}{}
-		if s.server.Subtitle != nil {
+		s.mu.Lock()
+		quiet := s.quiet
+		s.mu.Unlock()
+		if !quiet && s.server.Subtitle != nil {
 			if choice, ok := s.server.Subtitle(meta); ok {
 				body.Chosen, body.Subtitle = true, choice
 			}
@@ -321,7 +340,10 @@ func (s *Session) serveSubtitle(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		if s.server.OnSubtitle != nil {
+		s.mu.Lock()
+		quiet := s.quiet
+		s.mu.Unlock()
+		if !quiet && s.server.OnSubtitle != nil {
 			s.server.OnSubtitle(meta, choice)
 		}
 		w.WriteHeader(http.StatusNoContent)

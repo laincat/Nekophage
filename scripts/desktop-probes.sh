@@ -195,6 +195,42 @@ go run ./cmd/uicheck -dir "$auth_work/subtitles" \
 	>"$out/video-subs-auth.log" 2>&1 || rc=$?
 report "$rc" "rewritten subtitle URIs keep Referer and Cookie under auth" "$out/video-subs-auth.log"
 
+# A trailer plays beside the episode, in a session of its own. What has to hold
+# is that the episode did not move: its page, the media it holds, its position,
+# its decoded audio and the subtitle track it shows. Two runs, because one
+# fixture has audio and the other the subtitles, and each is checked in the run
+# that can see it.
+rc=0
+go run ./cmd/uicheck -dir "$auth_work/trailer-audio" \
+	-video-script internal/player/testdata/hls_trailer_probe.js \
+	-video-media internal/player/testdata/hls-audio -video-audio -video-hlsjs \
+	-video-trailer -video clip -video-frame "$out/video-trailer-frame.png" \
+	>"$out/video-trailer-audio.log" 2>&1 || rc=$?
+report "$rc" "a trailer plays without moving the episode's page, position or audio" "$out/video-trailer-audio.log"
+
+rc=0
+go run ./cmd/uicheck -dir "$auth_work/trailer-subs" \
+	-video-script internal/player/testdata/hls_trailer_probe.js \
+	-video-media internal/player/testdata/hls-subs -video-hlsjs \
+	-video-subs-text '字幕渲染检查' -video-trailer -video clip \
+	-video-frame "$out/video-trailer-subs-frame.png" \
+	>"$out/video-trailer-subs.log" 2>&1 || rc=$?
+report "$rc" "a trailer plays without changing the episode's subtitle track or cue" "$out/video-trailer-subs.log"
+
+# The player window is laid out at the scale the desktop is set to, so it is
+# photographed at 100%, 125% and 150% the way the main window is. The picture
+# itself is not in a window capture; the frame read back from the page is, and
+# that is checked above.
+for scale in 1 1.25 1.5; do
+	rc=0
+	go run ./cmd/uicheck -dir "$auth_work/player-$scale" -zoom "$scale" \
+		-video-script internal/player/testdata/hls_trailer_probe.js \
+		-video-media internal/player/testdata/hls-audio -video-hlsjs -video clip \
+		-player-out "$out/player-$scale.png" -video-list-out "$out/video-list-$scale.png" \
+		>"$out/player-$scale.log" 2>&1 || rc=$?
+	report "$rc" "the player window at $scale" "$out/player-$scale.log"
+done
+
 # The native MP4 decoder is a different path from hls.js: the browser fetches the
 # file itself. Authed requests have to survive that path too, so this repeats the
 # header check with the native decoder and reads back its decoded audio bytes.
