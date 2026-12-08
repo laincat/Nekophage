@@ -18,6 +18,22 @@ On macOS, build the native program with `go build -o build/Nekophage .`. Windows
 
 `go.mod` replaces Core with `build/core`; once Core has release tags it becomes a plain dependency. Linux needs GTK 3 (`libgtk-3-0`) and, for web pages, WebKitGTK 4.1 (`libwebkit2gtk-4.1-0`); Windows needs the WebView2 runtime (Windows 11 has it).
 
+## Post-release readback
+
+Replacing an asset under the same name does not mean the new bytes are being served: `https://github.com/<owner>/<repo>/releases/download/<tag>/<file>` can keep returning the cached copy for a while. This was seen for real — the API reported the new asset digest while the same plain URL still handed back the previous package, and only a URL with a random query returned the new one. Treat the API digest as the authority and compare it with the bytes actually downloaded:
+
+```sh
+# The authority: the size and digest the API reports for each asset
+gh api repos/laincat/Nekophage/releases/tags/v0.3.0 --jq '.assets[] | "\(.name)  \(.size)  \(.digest)"'
+# Download with a cache-busting query; substitute the real tag and file name
+curl -fL "https://github.com/laincat/Nekophage/releases/download/v0.3.0/Nekophage-0.3.0-windows-amd64-b37f5d5.7z?v=$(date +%s)" -o /tmp/asset.7z
+# Compare the bytes, not the fact that the download said OK
+sha256sum /tmp/asset.7z
+sha256sum -c /tmp/asset.7z.sha256   # put the published .sha256 next to it first
+```
+
+Readback passes only when the downloaded sha256, the API digest and the published `.sha256` all agree; if only two of the three match, work out whether the old package was served.
+
 ### Real macOS run evidence
 
 The `macos-run` job in `.github/workflows/ci.yml` runs `sh scripts/macos-run.sh` on `macos-26`. It builds and ad-hoc signs `Nekophage.app` from this checkout with `scripts/package-macos.sh`, starts the real process and waits for `nekophage: Core ... ready`, opens the reader in a real WKWebView against loopback pages (requiring `decoded>0`), measures the cold and prewarmed reader with `scripts/reader-timing.sh`, and finally runs `go run ./cmd/runcheck` for the headless Core image pipeline (including a source's `modifyImage` rotation), the local half of resume, and writing/reopening `settings.json` and `shelf.json`.
