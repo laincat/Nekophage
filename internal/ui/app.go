@@ -232,6 +232,11 @@ type App struct {
 	// save it are waited for before the app leaves.
 	appearance       mygo.ThemeSource
 	appearanceWrites sync.WaitGroup
+	// legacyStates draws the loading, empty and failed states as they were
+	// before they were shared: one spinner and one line. A screen whose
+	// skeleton is the wrong size falls back to it through one switch
+	// (NK_STATE_VIEWS=legacy, or the tools), not one per screen.
+	legacyStates bool
 	// dev is what the tools that check the interface ask for; the app leaves
 	// it empty.
 	dev DevOptions
@@ -246,6 +251,9 @@ type DevOptions struct {
 	// pressing the control does, so a tool can check that the choice is saved
 	// and that the next start uses it.
 	Appearance string
+	// LegacyStates draws the old one-line loading and empty states, which a
+	// tool photographs to show the fallback still works.
+	LegacyStates bool
 	// Zoom lays the window out at 1/Zoom its size and draws it Zoom times
 	// larger, the way a desktop at 125% or 150% shows it, so the tools can
 	// check text and spacing at those scales without changing this machine's
@@ -369,8 +377,9 @@ func (a *App) SetJSUI(h *JSHandler) { a.jsui = h }
 
 func New(c *core.Core, lib *library.Library, srv *reader.Server) *App {
 	a := &App{core: c, lib: lib, scheme: srv,
-		images:   newImageCache(),
-		movePick: map[string]string{}, favFolder: shelf.DefaultFolder,
+		legacyStates: os.Getenv("NK_STATE_VIEWS") == "legacy",
+		images:       newImageCache(),
+		movePick:     map[string]string{}, favFolder: shelf.DefaultFolder,
 		// Both mean "no chapter asked for"; zero would open the first one.
 		resumeChapter: -1,
 		// The manager opens on our own collection's comic index, so a first
@@ -569,7 +578,12 @@ func (a *App) Run() error {
 }
 
 // SetDevOptions drives the window from a tool. It must be called before Run.
-func (a *App) SetDevOptions(opts DevOptions) { a.dev = opts }
+func (a *App) SetDevOptions(opts DevOptions) {
+	a.dev = opts
+	if opts.LegacyStates {
+		a.legacyStates = true
+	}
+}
 
 // Window is the main window, once Run has made it.
 func (a *App) Window() *mygo.Window { return a.win }
@@ -1382,21 +1396,31 @@ func (a *App) view() {
 	}
 	a.mu.Lock()
 	sources, options, open, busy, errText, notice := a.sources, a.options, a.open, a.busy, a.errText, a.notice
+	results := a.results
 	a.mu.Unlock()
 	loading := 0
 	if a.jsui != nil {
 		loading = a.jsui.LoadingCount()
 	}
 
+	// The search body draws its own failure and its own empty screen, so the
+	// one-line notices above would say the same thing twice. Only the "no
+	// results" notice is dropped this way: anything else still belongs in the
+	// line, where it is not repeated.
+	bodyShowsEmpty := a.stateLoadingSkeleton() && a.mode == 0 && !open &&
+		busy == "" && len(results) == 0
+	bodyShowsError := bodyShowsEmpty && errText != ""
+	suppressNotice := bodyShowsEmpty && strings.HasPrefix(notice, "没有结果")
+
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		a.header(t, sources, options)
 
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if errText != "" {
+		if errText != "" && !bodyShowsError {
 			ui.Text(errText).Style(style.TextColor(style.RGB(224, 49, 49)), style.Padding(12, 16)).Selectable()
 		}
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if notice != "" {
+		if notice != "" && !suppressNotice {
 			ui.Text(notice).Style(style.TextColor(style.Palette.TextMuted), style.Padding(12, 16))
 		}
 		if loading > 0 {
@@ -1585,20 +1609,33 @@ func (a *App) resultsView(t *ui.Theme, busy bool) {
 	a.mu.Lock()
 	results := a.results
 	page, maxPage := a.page, a.maxPage
+	errText := a.errText
 	a.mu.Unlock()
 
 	if busy {
-		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.Spinner()
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在搜索…").Style(style.TextColor(t.TextMuted))
-		})
+		a.stateLoadingView(stateSkeletonGrid, "正在搜索…")
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(results) == 0 {
+		if a.stateLoadingSkeleton() {
+			// The empty screen and the failure are drawn by the body here, so
+			// the one-line notice above does not repeat them (see view). Both
+			// offer the same start again, not a second path to it.
+			retry := stateAction{Label: "重试", Do: a.startSearch}
+			if errText != "" {
+				stateError(errText, retry)
+				return
+			}
+			stateEmpty(emptyState{
+				Title:   "还没有结果",
+				Detail:  "输入关键词搜索,或从“源管理”添加一个漫画源。",
+				Actions: []stateAction{retry},
+				Extra:   func() { a.recentSearches(t) },
+			})
+			return
+		}
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text("输入关键词搜索,或从“源管理”添加一个漫画源。").Style(style.TextColor(t.TextMuted))
 			a.recentSearches(t)
 		})
@@ -1881,11 +1918,7 @@ func (a *App) categoryView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !loaded {
-		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.Spinner()
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在读取分类…").Style(style.TextColor(t.TextMuted))
-		})
+		a.stateLoadingView(func() { stateSkeletonRows(6) }, "正在读取分类…")
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -1968,11 +2001,7 @@ func (a *App) categoryView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy {
-		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.Spinner()
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在加载…").Style(style.TextColor(t.TextMuted))
-		})
+		a.stateLoadingView(func() { stateSkeletonRows(6) }, "正在加载…")
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -2306,11 +2335,7 @@ func (a *App) browseView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy && len(pages) == 0 {
-		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.Spinner()
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在读取分类…").Style(style.TextColor(t.TextMuted))
-		})
+		a.stateLoadingView(func() { stateSkeletonRows(6) }, "正在读取分类…")
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -2356,11 +2381,7 @@ func (a *App) browseView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy {
-		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.Spinner()
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在加载…").Style(style.TextColor(t.TextMuted))
-		})
+		a.stateLoadingView(func() { stateSkeletonRows(6) }, "正在加载…")
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -2482,11 +2503,7 @@ func (a *App) detailsView(t *ui.Theme, busy bool) {
 	}
 
 	if busy {
-		ui.Row().Style(style.Padding(16), style.Gap(10), style.Align(style.Center)).Children(func() {
-			ui.Spinner()
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("正在打开…").Style(style.TextColor(t.TextMuted))
-		})
+		a.stateLoadingView(stateSkeletonPanel, "正在打开…")
 		return
 	}
 

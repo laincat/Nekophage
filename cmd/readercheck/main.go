@@ -47,6 +47,7 @@ func main() {
 	prewarmWait := flag.Duration("prewarm-wait", 3*time.Second, "with -prewarm: how long the reader is warmed before the chapter loads")
 	keyCheck := flag.Bool("keys", false, "check that keys pressed into a control do not scroll or switch the layout, and that the same keys do scroll over the page")
 	retryCheck := flag.Bool("retry", false, "check that a page which failed says so and recovers when retried")
+	schemeFor := flag.Duration("scheme-for", 0, "after the page is ready, print its colour scheme whenever it changes, for this long: flip the desktop appearance meanwhile")
 	theme := flag.String("theme", "", "reader appearance to draw with: dark, light or system; empty leaves the stored default")
 	themeDir := flag.String("theme-dir", "", "where the reader settings holding -theme are written; a temporary directory when empty")
 	flag.Parse()
@@ -282,6 +283,20 @@ func main() {
 				time.Sleep(250 * time.Millisecond)
 			}
 			log.Printf("reader page ready=%v after waiting for its figures", ready)
+			if *schemeFor > 0 && ready {
+				// The page's own answer, not the app's: prefers-color-scheme is what
+				// the reader's CSS follows when its theme is the system's.
+				const probe = `(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') + ' ' + getComputedStyle(document.documentElement).backgroundColor`
+				last := ""
+				for deadline := time.Now().Add(*schemeFor); time.Now().Before(deadline); time.Sleep(400 * time.Millisecond) {
+					if got, err := view.Page().Eval(probe); err == nil {
+						if now := fmt.Sprint(got); now != last {
+							log.Printf("page scheme: %s", now)
+							last = now
+						}
+					}
+				}
+			}
 			if !ready {
 				// Fail here. The window can look perfectly healthy while its page
 				// never finished loading; every check below drives that page, so

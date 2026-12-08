@@ -102,3 +102,17 @@ func (a *App) writeReaderTheme(source mygo.ThemeSource) error {
 	base.Reader.Theme = string(source)
 	return st.WriteBase(base)
 }
+
+// AppearanceForCheck is the appearance in use, so a tool can name what it is
+// about to change.
+func (a *App) AppearanceForCheck() mygo.ThemeSource {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.appearance
+}
+
+// SetAppearanceForCheck chooses an appearance as the control does, so a tool
+// measures the same path a press takes rather than a second one beside it.
+func (a *App) SetAppearanceForCheck(source string) {
+	a.changeAppearance(appearanceSource(source))
+}

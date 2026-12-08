@@ -68,6 +68,7 @@ func main() {
 	script := flag.String("script", "", "source script to install")
 	script2 := flag.String("script2", "", "a second source script to install")
 	query := flag.String("query", "", "search keyword")
+	out2 := flag.String("out2", "", "capture again after flipping the appearance, to show the window repainting")
 	appearance := flag.String("appearance", "", "choose the window appearance after the window opens: dark, light or system")
 	zoom := flag.Float64("zoom", 0, "lay the window out at 1/zoom its size and draw it zoom times larger, as a 125% or 150% desktop would (0 keeps 100%)")
 	out := flag.String("out", "", "where to write the capture; nothing is written when empty")
@@ -249,6 +250,25 @@ func main() {
 					mygo.App.Quit()
 					return
 				}
+			}
+			if *out2 != "" && err == nil {
+				was := app.AppearanceForCheck()
+				next := "light"
+				if was == mygo.ThemeLight {
+					next = "dark"
+				}
+				app.SetAppearanceForCheck(next)
+				time.Sleep(700 * time.Millisecond)
+				after, err2 := app.Window().CapturePage()
+				if err2 == nil && *out2 != "" {
+					err2 = os.WriteFile(*out2, after, 0o644)
+				}
+				if err2 != nil {
+					shotErr = err2
+					mygo.App.Quit()
+					return
+				}
+				log.Printf("%s -> %s: capture: %s (%d bytes)", was, next, *out2, len(after))
 			}
 			shotErr = inspect(data)
 			if *openFirst {
