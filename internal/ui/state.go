@@ -9,15 +9,6 @@ import (
 // content: loading, empty and failed. They live in one place so the whole window
 // says them the same way, in the palette's tones rather than a literal red, and
 // so a slow screen keeps its shape instead of jumping when the content arrives.
-//
-// A screen whose loading shape turns out to be wrong can still show what it had
-// before: legacyStatesInUse (NK_STATE_VIEWS=legacy, or the tools) picks the old
-// spinner and one-line notice for every screen at once, without a second switch
-// per screen.
-
-// stateLoadingSkeleton reports whether a screen should keep its shape while it
-// loads instead of showing one line of text.
-func (a *App) stateLoadingSkeleton() bool { return !a.legacyStates }
 
 // stateAction is one button a state offers: a retry, or the way into whatever
 // fixes the problem.
@@ -77,16 +68,6 @@ func stateEmpty(s emptyState) {
 	})
 }
 
-// stateLoadingView keeps the shape of what is coming while a screen loads, or
-// shows the compact line where the app was told to keep its old look.
-func (a *App) stateLoadingView(skeleton func(), message string) {
-	if a.stateLoadingSkeleton() {
-		skeleton()
-		return
-	}
-	stateLoading(message)
-}
-
 // stateError draws a failure where a screen has nothing else to show. The main
 // window keeps its one error line under the header; a screen with room says what
 // failed in a panel of its own, centered, and offers the way back, which a line
@@ -110,14 +91,6 @@ func stateErrorLine(message string) {
 		return
 	}
 	ui.Text(message).Style(style.FontSize(12), style.TextColor(style.Palette.Danger)).Selectable()
-}
-
-// stateLoading is the compact line a panel shows while it works.
-func stateLoading(message string) {
-	ui.Row().Style(style.Padding(8, 16), style.Gap(8), style.Align(style.Center)).Children(func() {
-		ui.Spinner()
-		ui.Text(message).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-	})
 }
 
 // stateBlock is one placeholder block: the size of what is coming, in the

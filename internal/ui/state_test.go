@@ -3,6 +3,7 @@ package ui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,7 +55,15 @@ func TestStateSkeletonsDrawMoreThanALine(t *testing.T) {
 		tt.Frame()
 		return tt.Stats().Made
 	}
-	line := made(func() { stateLoading("正在搜索…") })
+	// The line a screen used to show while it worked: a spinner and a sentence.
+	// A skeleton has to say more than that, or it is the same state with more
+	// boxes.
+	line := made(func() {
+		ui.Row().Style(s.Padding(8, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Spinner()
+			ui.Text("正在搜索…")
+		})
+	})
 	for name, view := range map[string]func(){
 		"grid":  stateSkeletonGrid,
 		"rows":  func() { stateSkeletonRows(6) },
@@ -63,23 +72,5 @@ func TestStateSkeletonsDrawMoreThanALine(t *testing.T) {
 		if got := made(view); got <= line {
 			t.Fatalf("%s made %d nodes, a one-line loading state made %d", name, got, line)
 		}
-	}
-}
-
-// One switch puts every screen back on the one-line state, so a screen whose
-// skeleton is the wrong size can step back without a build per screen.
-func TestLegacyStatesShowTheLineInstead(t *testing.T) {
-	modern := &App{}
-	tt := ui.NewTester(func() { modern.stateLoadingView(stateSkeletonGrid, "正在搜索…") }, 700, 500)
-	tt.Frame()
-	if _, ok := tt.Find("正在搜索…"); ok {
-		t.Fatal("the skeleton still prints the loading line")
-	}
-
-	legacy := &App{legacyStates: true}
-	tt = ui.NewTester(func() { legacy.stateLoadingView(stateSkeletonGrid, "正在搜索…") }, 700, 500)
-	tt.Frame()
-	if _, ok := tt.Find("正在搜索…"); !ok {
-		t.Fatal("the fallback does not show the loading line")
 	}
 }

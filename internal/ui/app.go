@@ -237,11 +237,6 @@ type App struct {
 	// searchFocused is whether the search field has taken the focus once; it is
 	// deliberately not reset, so a redraw cannot pull the focus back into it.
 	searchFocused bool
-	// legacyStates draws the loading, empty and failed states as they were
-	// before they were shared: one spinner and one line. A screen whose
-	// skeleton is the wrong size falls back to it through one switch
-	// (NK_STATE_VIEWS=legacy, or the tools), not one per screen.
-	legacyStates bool
 	// dev is what the tools that check the interface ask for; the app leaves
 	// it empty.
 	dev DevOptions
@@ -265,9 +260,6 @@ type DevOptions struct {
 	// RetryDetail presses the detail page's 重试 after its first read failed,
 	// so the retry is checked against a source rather than assumed.
 	RetryDetail bool
-	// LegacyStates draws the old one-line loading and empty states, which a
-	// tool photographs to show the fallback still works.
-	LegacyStates bool
 	// Zoom lays the window out at 1/Zoom its size and draws it Zoom times
 	// larger, the way a desktop at 125% or 150% shows it, so the tools can
 	// check text and spacing at those scales without changing this machine's
@@ -391,9 +383,8 @@ func (a *App) SetJSUI(h *JSHandler) { a.jsui = h }
 
 func New(c *core.Core, lib *library.Library, srv *reader.Server) *App {
 	a := &App{core: c, lib: lib, scheme: srv,
-		legacyStates: os.Getenv("NK_STATE_VIEWS") == "legacy",
-		images:       newImageCache(),
-		movePick:     map[string]string{}, favFolder: shelf.DefaultFolder,
+		images:   newImageCache(),
+		movePick: map[string]string{}, favFolder: shelf.DefaultFolder,
 		// Both mean "no chapter asked for"; zero would open the first one.
 		resumeChapter: -1,
 		// The manager opens on our own collection's comic index, so a first
@@ -684,9 +675,6 @@ func (a *App) Run() error {
 // SetDevOptions drives the window from a tool. It must be called before Run.
 func (a *App) SetDevOptions(opts DevOptions) {
 	a.dev = opts
-	if opts.LegacyStates {
-		a.legacyStates = true
-	}
 }
 
 // Window is the main window, once Run has made it.
@@ -1539,8 +1527,7 @@ func (a *App) view() {
 	// one-line notices above would say the same thing twice. Only the "no
 	// results" notice is dropped this way: anything else still belongs in the
 	// line, where it is not repeated.
-	bodyShowsEmpty := a.stateLoadingSkeleton() && a.mode == 0 && !open &&
-		busy == "" && len(results) == 0
+	bodyShowsEmpty := a.mode == 0 && !open && busy == "" && len(results) == 0
 	bodyShowsError := bodyShowsEmpty && errText != "" ||
 		(open && errText != "" && chapters == 0)
 	// A search's "no results" belongs to the results grid: on another screen, or
@@ -1744,31 +1731,24 @@ func (a *App) resultsView(t *ui.Theme, busy bool) {
 	a.mu.Unlock()
 
 	if busy {
-		a.stateLoadingView(stateSkeletonGrid, "正在搜索…")
+		stateSkeletonGrid()
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(results) == 0 {
-		if a.stateLoadingSkeleton() {
-			// The empty screen and the failure are drawn by the body here, so
-			// the one-line notice above does not repeat them (see view). Both
-			// offer the same start again, not a second path to it.
-			retry := stateAction{Label: "重试", Do: a.startSearch}
-			if errText != "" {
-				stateError(errText, retry)
-				return
-			}
-			stateEmpty(emptyState{
-				Title:   "还没有结果",
-				Detail:  "输入关键词搜索,或从“源管理”添加一个漫画源。",
-				Actions: []stateAction{retry},
-				Extra:   func() { a.recentSearches(t) },
-			})
+		// The empty screen and the failure are drawn by the body here, so the
+		// one-line notice above does not repeat them (see view). Both offer the
+		// same start again, not a second path to it.
+		retry := stateAction{Label: "重试", Do: a.startSearch}
+		if errText != "" {
+			stateError(errText, retry)
 			return
 		}
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
-			ui.Text("输入关键词搜索,或从“源管理”添加一个漫画源。").Style(style.TextColor(t.TextMuted))
-			a.recentSearches(t)
+		stateEmpty(emptyState{
+			Title:   "还没有结果",
+			Detail:  "输入关键词搜索,或从“源管理”添加一个漫画源。",
+			Actions: []stateAction{retry},
+			Extra:   func() { a.recentSearches(t) },
 		})
 		return
 	}
@@ -2049,7 +2029,7 @@ func (a *App) categoryView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !loaded {
-		a.stateLoadingView(func() { stateSkeletonRows(6) }, "正在读取分类…")
+		stateSkeletonRows(6)
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -2132,7 +2112,7 @@ func (a *App) categoryView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy {
-		a.stateLoadingView(func() { stateSkeletonRows(6) }, "正在加载…")
+		stateSkeletonRows(6)
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -2471,7 +2451,7 @@ func (a *App) browseView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy && len(pages) == 0 {
-		a.stateLoadingView(func() { stateSkeletonRows(6) }, "正在读取分类…")
+		stateSkeletonRows(6)
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -2517,7 +2497,7 @@ func (a *App) browseView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if busy {
-		a.stateLoadingView(func() { stateSkeletonRows(6) }, "正在加载…")
+		stateSkeletonRows(6)
 		return
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -2639,7 +2619,7 @@ func (a *App) detailsView(t *ui.Theme, busy bool) {
 	}
 
 	if busy {
-		a.stateLoadingView(stateSkeletonPanel, "正在打开…")
+		stateSkeletonPanel()
 		return
 	}
 
