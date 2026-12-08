@@ -255,6 +255,15 @@ run "a comment thread the source answers" \
 run "the category page draws and loads" \
 	"$out/category-probe.log" sh scripts/category-probe.sh
 
+# The reader window is the app's own, not readercheck's: a web view built into a
+# window that was made before it existed was never placed, and the reading window
+# came up blank while the page underneath rendered fine. It is checked through the
+# app's path here, and negatives were verified: without the rebuild it fails.
+run "the reader window places its page" "$out/reader-window.log" \
+	sh -c 'go run ./cmd/uicheck -script internal/reader/testdata/loopback_source.js \
+		-query probe -serve 18731 -open -chapter 0 -wait 8s -require-reader-shown \
+		-reader-out build/probes/reader-window.png -out build/probes/reader-main.png'
+
 if [ -n "${NK_OFFICIAL_SRC:-}" ]; then
 	run "official source contracts" "$out/contracts.log" sh scripts/live-contracts.sh
 else

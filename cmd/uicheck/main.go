@@ -36,11 +36,41 @@ import (
 	_ "github.com/egoist/mygo/locales/zh-Hans"
 )
 
+// checkReaderShown is the regression check for the reader window: the page can
+// render perfectly inside a web view that the window never placed, which reads
+// as an empty reading window. It asks the window tree, and saves what the page
+// shows as the other half of the evidence.
+func checkReaderShown(app *ui.App, out string) error {
+	placed, detail := webViewInWindow()
+	if !placed {
+		return fmt.Errorf("the reader's web view is not placed in the window: %s", detail)
+	}
+	log.Printf("reader window: %s", detail)
+	view := app.ReaderForCheck()
+	if view == nil {
+		return fmt.Errorf("the reader window has no web view")
+	}
+	png, err := view.CapturePage()
+	if err != nil {
+		return fmt.Errorf("capturing the reader page: %w", err)
+	}
+	if out != "" {
+		if err := os.WriteFile(out, png, 0o644); err != nil {
+			return err
+		}
+		log.Printf("reader page capture: %s (%d bytes)", out, len(png))
+	}
+	log.Printf("reader window placed its web view, and the page rendered")
+	return nil
+}
+
 func main() {
 	script := flag.String("script", "", "source script to install")
 	script2 := flag.String("script2", "", "a second source script to install")
 	query := flag.String("query", "", "search keyword")
 	out := flag.String("out", "", "where to write the capture; nothing is written when empty")
+	requireReader := flag.Bool("require-reader-shown", false, "with -chapter: fail unless the reader window actually placed its web view")
+	readerOut := flag.String("reader-out", "", "with -reader-shown: where to write what the reader's page shows")
 	wait := flag.Duration("wait", 10*time.Second, "how long the search may take")
 	openFirst := flag.Bool("open", false, "open the first result before capturing")
 	browse := flag.Bool("browse", false, "capture the browse view instead of searching")
@@ -210,6 +240,13 @@ func main() {
 			}
 			if *out != "" {
 				log.Printf("capture: %s (%d bytes)", *out, len(data))
+			}
+			if *requireReader {
+				if err := checkReaderShown(app, *readerOut); err != nil {
+					shotErr = err
+					mygo.App.Quit()
+					return
+				}
 			}
 			shotErr = inspect(data)
 			if *openFirst {
