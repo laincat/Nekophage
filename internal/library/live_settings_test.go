@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/laincat/nekophage/internal/core"
+	"github.com/laincat/nekophage/internal/sourceapi"
 )
 
 // Does a stored setting actually reach the source? MangaDex picks its image
@@ -23,7 +24,9 @@ func TestLiveSourceSettingsTakeEffect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := core.Open(core.Options{DataDir: filepath.Join(t.TempDir(), "data"), AppVersion: "1.6.3", Locale: "zh_CN"})
+	// The client's own level, not a number from years ago: this patrol runs the
+	// sources the client ships with, and a source gated on the level must open.
+	c, err := core.Open(core.Options{DataDir: filepath.Join(t.TempDir(), "data"), AppVersion: sourceapi.Level, Locale: "zh_CN"})
 	if err != nil {
 		t.Fatal(err)
 	}
