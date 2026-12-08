@@ -399,6 +399,18 @@ func New(c *core.Core, lib *library.Library, srv *reader.Server) *App {
 	return a
 }
 
+// reopenComic asks for the same comic again, which is what a detail page does
+// when its first read failed. The empty Details resets the page to its loading
+// shape, so the retry is visible while it runs.
+func (a *App) reopenComic(key string, comic core.Comic) {
+	a.mu.Lock()
+	a.detail = core.Details{}
+	a.errText = ""
+	a.mu.Unlock()
+	bump()
+	go a.openComicAt(key, comic)
+}
+
 // pageTitle names where the window is, for the caption: the comic that is open,
 // or the screen.
 func (a *App) pageTitle() string {
@@ -1448,6 +1460,7 @@ func (a *App) view() {
 	a.mu.Lock()
 	sources, options, open, busy, errText, notice := a.sources, a.options, a.open, a.busy, a.errText, a.notice
 	results := a.results
+	chapters := len(a.detail.Chapters)
 	a.mu.Unlock()
 	loading := 0
 	if a.jsui != nil {
@@ -1460,8 +1473,13 @@ func (a *App) view() {
 	// line, where it is not repeated.
 	bodyShowsEmpty := a.stateLoadingSkeleton() && a.mode == 0 && !open &&
 		busy == "" && len(results) == 0
-	bodyShowsError := bodyShowsEmpty && errText != ""
-	suppressNotice := bodyShowsEmpty && strings.HasPrefix(notice, "没有结果")
+	bodyShowsError := bodyShowsEmpty && errText != "" ||
+		(open && errText != "" && chapters == 0)
+	// A search's "no results" belongs to the results grid: on another screen, or
+	// where the grid draws its own empty state, it would describe the wrong
+	// thing.
+	suppressNotice := strings.HasPrefix(notice, "没有结果") &&
+		(bodyShowsEmpty || a.mode != 0 || open)
 
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		a.header(t, sources, options)
@@ -1560,7 +1578,7 @@ func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
 			}).OnSubmit(func() {
 				defer bump()
 				a.startSearch()
-			}).Style(style.Width(190))
+			}).Style(style.Width(190)).AutoFocus()
 
 			ui.Button("搜索").OnClick(func() {
 				defer bump()
@@ -2043,10 +2061,7 @@ func (a *App) categoryView(t *ui.Theme) {
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(comics) == 0 {
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("这个分类没有内容。").Style(style.TextColor(t.TextMuted))
-		})
+		stateEmpty(emptyState{Title: "这个分类没有内容", Detail: "换一个分类或翻回上一页。"})
 		return
 	}
 	ui.ScrollView().Style(style.Grow(1), style.Padding(12, 16)).Children(func() {
@@ -2552,6 +2567,18 @@ func (a *App) detailsView(t *ui.Theme, busy bool) {
 		return
 	}
 
+	// A source that failed to open this comic leaves no chapters: say so here,
+	// where the way back is, rather than only in the line above.
+	a.mu.Lock()
+	errText := a.errText
+	a.mu.Unlock()
+	if errText != "" && len(chapters) == 0 {
+		stateError(errText, stateAction{Label: "重试", Do: func() {
+			a.reopenComic(key, comic)
+		}})
+		return
+	}
+
 	ui.Row().Style(style.Grow(1), style.Align(style.Start)).Children(func() {
 		// Cover and tags.
 		ui.Column().Style(style.Width(240), style.Padding(16), style.Gap(10)).Children(func() {
@@ -2560,6 +2587,13 @@ func (a *App) detailsView(t *ui.Theme, busy bool) {
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if b := a.bitmap(name); b != nil {
 				ui.Image(func() ui.ImageSource { return b }).Fit(ui.Cover).Style(style.Width(200), style.Height(270), style.Radius(8))
+			} else {
+				// The cover is a box of its own from the start: a page that
+				// jumps when the picture arrives is what this avoids, and a
+				// source with no cover gets a drawn one instead of a hole.
+				ui.Box().Style(style.Width(200), style.Height(270)).Children(func() {
+					stateArtwork(firstNonEmpty(d.Title, comic.Title), 200, 270)
+				})
 			}
 			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, g := range d.Tags {

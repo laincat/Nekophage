@@ -17,14 +17,20 @@ class StateFixture extends ComicSource {
       if (keyword === "fail") {
         throw new Error("the fixture fails on purpose")
       }
+      if (keyword === "detailfail") {
+        return { comics: [{ id: "bad", title: "打不开的漫画", cover: "" }], maxPage: 1 }
+      }
       return { comics: [], maxPage: 1 }
     },
   }
 
   comic = {
-    loadInfo: async (id) => ({
-      id, title: "慢速结果", tags: {}, chapters: { "1": "第 1 话" },
-    }),
+    loadInfo: async (id) => {
+      if (id === "bad") {
+        throw new Error("the fixture cannot open this comic")
+      }
+      return { id, title: "慢速结果", tags: {}, chapters: { "1": "第 1 话" } }
+    },
     loadEp: async () => ({ images: [] }),
   }
 }

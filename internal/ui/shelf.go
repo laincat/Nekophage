@@ -296,12 +296,7 @@ func (a *App) shelfView(t *ui.Theme) {
 
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(history) == 0 && len(folders) == 0 && len(pictures) == 0 {
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("书架还是空的").Style(s.TextColor(t.TextMuted))
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("打开的章节会记在这里,详情页可以收藏漫画,阅读器可以收藏单页。").Style(s.FontSize(12), s.TextColor(t.TextMuted))
-		})
+		stateEmpty(emptyState{Title: "书架还是空的", Detail: "打开的章节会记在这里,详情页可以收藏漫画,阅读器可以收藏单页。"})
 		return
 	}
 
