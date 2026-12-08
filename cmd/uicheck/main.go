@@ -70,6 +70,7 @@ func main() {
 	query := flag.String("query", "", "search keyword")
 	out2 := flag.String("out2", "", "capture again after flipping the appearance, to show the window repainting")
 	novel := flag.Bool("novel", false, "open the novel window")
+	retryDetail := flag.Bool("retry-detail", false, "with -open: retry the detail page once after its first read failed, and report what came back")
 	settingsPage := flag.Bool("settings-page", false, "open the app settings window")
 	videoWin := flag.Bool("video-window", false, "open the video window without searching")
 	report := flag.Duration("report", 0, "after the capture, keep the window up, and report what it holds every this long (for an outside driver)")
@@ -197,7 +198,7 @@ func main() {
 	}
 	app := ui.New(c, lib, srv)
 	jsui.Attach(app)
-	app.SetDevOptions(ui.DevOptions{WebSession: mygo.NewEphemeralSession(), Query: *query, OpenFirst: *openFirst, Zoom: float32(*zoom), Appearance: *appearance, Novel: *novel, VideoWindow: *videoWin, SettingsPage: *settingsPage, Browse: *browse,
+	app.SetDevOptions(ui.DevOptions{WebSession: mygo.NewEphemeralSession(), Query: *query, OpenFirst: *openFirst, Zoom: float32(*zoom), Appearance: *appearance, Novel: *novel, VideoWindow: *videoWin, SettingsPage: *settingsPage, RetryDetail: *retryDetail, Browse: *browse,
 		ExploreIndex: *exploreIndex, ExplorePage: *explorePage, Shelf: *shelfMode, OpenChapter: *chapter, ShelfDemo: *shelfDemo, ScrollPercent: *scrollPercent,
 		AdvanceChapter: *advance, AutoNext: *autoNext, Filters: *filters, Filter: *filterPick,
 		SearchAll: *searchAll, OpenLast: *openLast, Category: *categoryShot, Rank: *rank, Favorites: *favorites, Callback: *callback,

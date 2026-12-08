@@ -234,6 +234,9 @@ type App struct {
 	appearanceWrites sync.WaitGroup
 	// settingsWin is the app's settings window, made on demand.
 	settingsWin *mygo.Window
+	// searchFocused is whether the search field has taken the focus once; it is
+	// deliberately not reset, so a redraw cannot pull the focus back into it.
+	searchFocused bool
 	// legacyStates draws the loading, empty and failed states as they were
 	// before they were shared: one spinner and one line. A screen whose
 	// skeleton is the wrong size falls back to it through one switch
@@ -259,6 +262,9 @@ type DevOptions struct {
 	VideoWindow bool
 	// SettingsPage opens the app's settings window, for a photograph of it.
 	SettingsPage bool
+	// RetryDetail presses the detail page's 重试 after its first read failed,
+	// so the retry is checked against a source rather than assumed.
+	RetryDetail bool
 	// LegacyStates draws the old one-line loading and empty states, which a
 	// tool photographs to show the fallback still works.
 	LegacyStates bool
@@ -399,6 +405,36 @@ func New(c *core.Core, lib *library.Library, srv *reader.Server) *App {
 	return a
 }
 
+// retryDetailForCheck waits for the first read of the opened comic to fail, then
+// retries it the way the button does, and reports what the page holds after.
+func (a *App) retryDetailForCheck() {
+	for i := 0; i < 100; i++ {
+		time.Sleep(100 * time.Millisecond)
+		a.mu.Lock()
+		failed := a.errText != "" && len(a.detail.Chapters) == 0 && a.open
+		key, comic := a.currentKey(), a.detailComic
+		a.mu.Unlock()
+		if !failed {
+			continue
+		}
+		log.Printf("retry: first read failed (%s), retrying through the same entry", a.errText)
+		a.reopenComic(key, comic)
+		for j := 0; j < 100; j++ {
+			time.Sleep(100 * time.Millisecond)
+			a.mu.Lock()
+			chapters, errText := len(a.detail.Chapters), a.errText
+			a.mu.Unlock()
+			if chapters > 0 || errText != "" {
+				log.Printf("retry: after retry chapters=%d err=%q", chapters, errText)
+				return
+			}
+		}
+		log.Printf("retry: nothing came back")
+		return
+	}
+	log.Printf("retry: the first read never failed")
+}
+
 // reopenComic asks for the same comic again, which is what a detail page does
 // when its first read failed. The empty Details resets the page to its loading
 // shape, so the retry is visible while it runs.
@@ -511,6 +547,9 @@ func (a *App) Run() error {
 		}
 		if a.dev.SettingsPage {
 			a.openSettings()
+		}
+		if a.dev.RetryDetail {
+			go a.retryDetailForCheck()
 		}
 		if a.dev.Browse {
 			a.setMode(1)
@@ -1571,14 +1610,22 @@ func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
 		})
 		if mode == 0 {
 			querySig := a.querySignal()
-			ui.SearchField(querySig).OnChange(func() {
+			field := ui.SearchField(querySig).OnChange(func() {
 				a.mu.Lock()
 				a.query = querySig.Get()
 				a.mu.Unlock()
 			}).OnSubmit(func() {
 				defer bump()
 				a.startSearch()
-			}).Style(style.Width(190)).AutoFocus()
+			}).Style(style.Width(190))
+			// The field takes the focus when the screen is first shown and there
+			// is nothing typed yet: coming back to a half-typed query must not
+			// interrupt it, and a redraw must not pull the focus out of whatever
+			// else the user is in.
+			if !a.searchFocused && strings.TrimSpace(querySig.Peek()) == "" {
+				a.searchFocused = true
+				field.AutoFocus()
+			}
 
 			ui.Button("搜索").OnClick(func() {
 				defer bump()

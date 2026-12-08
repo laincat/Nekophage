@@ -1,6 +1,8 @@
 // A comic source with no site behind it, answering slowly, not at all, or not
 // with a failure, so the window's loading, empty and failed screens can be
 // photographed instead of described. It is a fixture, not part of the app.
+let badAttempts = 0
+
 class StateFixture extends ComicSource {
   name = "状态夹具"
   key = "state_fixture"
@@ -27,7 +29,12 @@ class StateFixture extends ComicSource {
   comic = {
     loadInfo: async (id) => {
       if (id === "bad") {
-        throw new Error("the fixture cannot open this comic")
+        // Fails the first time only, so a retry that goes through the same
+        // entry can be told from one that does nothing.
+        badAttempts += 1
+        if (badAttempts === 1) {
+          throw new Error("the fixture cannot open this comic")
+        }
       }
       return { id, title: "慢速结果", tags: {}, chapters: { "1": "第 1 话" } }
     },

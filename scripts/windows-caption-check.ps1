@@ -49,6 +49,7 @@ public class Raw {
   [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr p);
   [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -111,7 +112,19 @@ if ($WindowTitle -ne "") {
   if ($h -eq [IntPtr]::Zero) { Write-Error "no window titled '$WindowTitle' in process $($p.Id)"; exit 2 }
 }
 [void][Raw]::ShowWindow($h, 9)   # SW_RESTORE
+# AppActivate is the one route Windows still allows from a background process;
+# SetForegroundWindow alone is ignored unless the caller already has it.
+try { $shell = New-Object -ComObject WScript.Shell; [void]$shell.AppActivate($p.Id) } catch { }
 [void][Raw]::SetForegroundWindow($h)
+Start-Sleep -Milliseconds 500
+# Windows does not let a script take the foreground: it only honours a request
+# from the window that already has it. Pressing and dragging only reaches this
+# window if it is in front and focused, so the script says so instead of
+# reporting the caption broken.
+if ([Raw]::GetForegroundWindow() -ne $h) {
+  Write-Error "the window must be in front and focused before this runs (foreground is $([Raw]::GetForegroundWindow())); click it once and run again"
+  exit 3
+}
 Settle
 
 $r0 = Rect $h
