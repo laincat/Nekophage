@@ -3,9 +3,8 @@ module github.com/laincat/nekophage
 go 1.27.4
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.4.0.20261207093928-763afc089178
+	github.com/egoist/mygo v1.0.0-beta.6
 	github.com/laincat/veneracat-core v0.0.0
-	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.1-0.20261130221642-b0d03812f6bf
 	modernc.org/sqlite v1.64.1-0.20261207175558-04bfdfd36adb
 )
@@ -24,6 +23,7 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.2.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/sys v0.50.1-0.20261202160119-705e4ffdf943 // indirect
 	golang.org/x/text v0.44.1-0.20261117190556-9e7a977af666 // indirect
 	modernc.org/libc v1.83.0 // indirect
