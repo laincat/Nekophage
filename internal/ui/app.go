@@ -1128,7 +1128,7 @@ func (a *App) ensureReader() (*mygo.Window, error) {
 		return a.readerWin, nil
 	}
 	win := mygo.NewWindow(mygo.WindowOptions{
-		Title: "阅读", Width: 820, Height: 900, Hidden: true, Content: ui.View(a.readerView_),
+		Title: "阅读", Width: 820, Height: 900, Hidden: true, Content: ui.View(rerender(a.readerView_)),
 	})
 	view, err := win.NewWebView(mygo.WebViewOptions{
 		URL: "about:blank", Page: mygo.PageOptions{Session: a.dev.WebSession},
@@ -1137,6 +1137,10 @@ func (a *App) ensureReader() (*mygo.Window, error) {
 	if err != nil {
 		return win, err
 	}
+	// The body was built before there was a web view to place, and a 1.0 body
+	// runs once: without this the window shows its toolbar and nothing else
+	// while the page loads underneath.
+	win.Update(bump)
 	return win, nil
 }
 
@@ -2172,6 +2176,14 @@ func (a *App) DetailForCheck() (title string, chapters int, errText string) {
 	return title, chapters, a.errText
 }
 
+// ReaderForCheck is the reader's web view once it exists, so a tool can ask the
+// page what it is showing instead of inferring it from a screenshot.
+func (a *App) ReaderForCheck() *mygo.WebView {
+	a.readerMu.Lock()
+	defer a.readerMu.Unlock()
+	return a.readerView
+}
+
 // SearchForCheck reports what the results grid holds: how many comics the last
 // search produced, the title of the first, and the sentence shown when it failed.
 // A capture cannot tell a rendered grid from an empty one, so a tool needs the
@@ -2690,7 +2702,8 @@ func (a *App) readerView_() {
 			})
 		})
 		ui.Divider()
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		// The body runs again when the web view appears (see ensureReader), so
+		// this is not a one-shot check of a field that is still nil.
 		if a.readerView != nil {
 			ui.WebView(a.readerView).Style(style.Grow(1))
 		}
