@@ -18,6 +18,19 @@ macOS 可用 `go build -o build/Nekophage .` 构建本机程序。Windows 只发
 
 `go.mod` 用 `replace` 指向 `build/core`;Core 有了发布标签后改成普通依赖即可。Linux 上需要 GTK 3(`libgtk-3-0`),WebView 页面还需要 WebKitGTK 4.1(`libwebkit2gtk-4.1-0`);Windows 需要 WebView2 运行时(Windows 11 自带)。
 
+### macOS 实跑证据
+
+`.github/workflows/ci.yml` 的 `macos-run` 作业在 `macos-26` 上执行 `sh scripts/macos-run.sh`。它用 `scripts/package-macos.sh` 从当前检出构建并临时签名 `Nekophage.app`，启动真实进程并等它打印 `nekophage: Core ... ready`，在真实 WKWebView 里用回环页面打开阅读器（要求 `decoded>0`），再用 `scripts/reader-timing.sh` 量冷开与预建阅读器的等待时间，最后用 `go run ./cmd/runcheck` 跑无窗口的 Core 图片管道（含源的 `modifyImage` 旋转）、续读的本地部分与 `settings.json`/`shelf.json` 的写入、重启回读。
+
+这里的「真实」只指本机进程实测：不是单测，也不证明签名身份、显示器、声音或真机桌面会话。`go test ./...` 仍只说明测试通过。产物在 `build/macos-run`，`SUMMARY.txt` 与各 `*.log` 标明每一项来自哪一层。
+
+需要自己量一遍时：
+
+```sh
+sh scripts/reader-timing.sh   # 冷开与预建阅读器，同机可比
+sh scripts/macos-run.sh       # 整条 macOS 证据链，只在 macOS 上跑
+```
+
 ## 发布后回读
 
 替换同名资产后,「我下载了」不等于「已生效」:`https://github.com/<owner>/<repo>/releases/download/<tag>/<文件名>` 可能在一段时间内仍返回替换前的缓存(实测 API 报的资产 digest 已是新的,同一个不带参数的 URL 拿到的还是旧包,加一个随机 query 才是新的)。回读时用 API 的 digest 做权威值,拿真正下载到的文件比对:
@@ -33,19 +46,6 @@ sha256sum -c /tmp/asset.7z.sha256   # 把发布的 .sha256 也放在同目录再
 ```
 
 下载到的 sha256 与 API digest、与发布的 `.sha256` 三者一致,才算回读通过;只对其中两个一致时要弄清是不是拿到了旧包。
-
-### macOS 实跑证据
-
-`.github/workflows/ci.yml` 的 `macos-run` 作业在 `macos-26` 上执行 `sh scripts/macos-run.sh`。它用 `scripts/package-macos.sh` 从当前检出构建并临时签名 `Nekophage.app`，启动真实进程并等它打印 `nekophage: Core ... ready`，在真实 WKWebView 里用回环页面打开阅读器（要求 `decoded>0`），再用 `scripts/reader-timing.sh` 量冷开与预建阅读器的等待时间，最后用 `go run ./cmd/runcheck` 跑无窗口的 Core 图片管道（含源的 `modifyImage` 旋转）、续读的本地部分与 `settings.json`/`shelf.json` 的写入、重启回读。
-
-这里的「真实」只指本机进程实测：不是单测，也不证明签名身份、显示器、声音或真机桌面会话。`go test ./...` 仍只说明测试通过。产物在 `build/macos-run`，`SUMMARY.txt` 与各 `*.log` 标明每一项来自哪一层。
-
-需要自己量一遍时：
-
-```sh
-sh scripts/reader-timing.sh   # 冷开与预建阅读器，同机可比
-sh scripts/macos-run.sh       # 整条 macOS 证据链，只在 macOS 上跑
-```
 
 ## 目录
 
