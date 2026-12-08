@@ -33,7 +33,7 @@ sh scripts/macos-run.sh       # 整条 macOS 证据链，只在 macOS 上跑
 
 ## 发布后回读
 
-替换同名资产后,「我下载了」不等于「已生效」:`https://github.com/<owner>/<repo>/releases/download/<tag>/<文件名>` 可能在一段时间内仍返回替换前的缓存(实测 API 报的资产 digest 已是新的,同一个不带参数的 URL 拿到的还是旧包,加一个随机 query 才是新的)。回读时用 API 的 digest 做权威值,拿真正下载到的文件比对:
+替换同名资产后,「我下载了」不等于「已生效」:`https://github.com/<owner>/<repo>/releases/download/<tag>/<文件名>` 可能在一段时间内仍返回替换前的缓存(实测 API 报的资产 digest 已是新的,同一个不带参数的 URL 拿到的还是旧包,加一个随机 query 才是新的)。操作要求:先按原 URL 下一次,拿**实际下载到的 sha256** 与 API 的 `assets[].digest` 比;不一致就是服务端缓存还没刷新,用带随机 query 的 URL 重取一次再比;两者一致后再与发布的 `.sha256` 比。用 API 的 digest 做权威值,而不是「我下载了」:
 
 ```sh
 # 权威值:API 报的资产大小与 digest
@@ -45,7 +45,7 @@ sha256sum /tmp/asset.7z
 sha256sum -c /tmp/asset.7z.sha256   # 把发布的 .sha256 也放在同目录再跑
 ```
 
-下载到的 sha256 与 API digest、与发布的 `.sha256` 三者一致,才算回读通过;只对其中两个一致时要弄清是不是拿到了旧包。
+判据:下载到的 sha256 必须先等于 API 的 `assets[].digest`(不一致就带随机 query 重取),再等于发布的 `.sha256`;三者一致才算回读通过。只对其中两个一致时,先弄清是不是拿到了旧包,不要把它当成「已生效」。
 
 ## 目录
 

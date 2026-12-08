@@ -33,7 +33,7 @@ sh scripts/macos-run.sh       # the whole macOS evidence chain, macOS only
 
 ## Post-release readback
 
-Replacing an asset under the same name does not mean the new bytes are being served: `https://github.com/<owner>/<repo>/releases/download/<tag>/<file>` can keep returning the cached copy for a while. This was seen for real — the API reported the new asset digest while the same plain URL still handed back the previous package, and only a URL with a random query returned the new one. Treat the API digest as the authority and compare it with the bytes actually downloaded:
+Replacing an asset under the same name does not mean the new bytes are being served: `https://github.com/<owner>/<repo>/releases/download/<tag>/<file>` can keep returning the cached copy for a while. This was seen for real — the API reported the new asset digest while the same plain URL still handed back the previous package, and only a URL with a random query returned the new one. What to do: download from the plain URL first and compare the **sha256 of the bytes you actually got** with the API's `assets[].digest`; if they differ the edge cache has not caught up, so fetch again from a URL with a random query and compare once more; only then compare against the published `.sha256`. The API digest is the authority, not the fact that a download finished:
 
 ```sh
 # The authority: the size and digest the API reports for each asset
@@ -45,7 +45,7 @@ sha256sum /tmp/asset.7z
 sha256sum -c /tmp/asset.7z.sha256   # put the published .sha256 next to it first
 ```
 
-Readback passes only when the downloaded sha256, the API digest and the published `.sha256` all agree; if only two of the three match, work out whether the old package was served.
+Rule: the downloaded sha256 must first equal the API's `assets[].digest` (if not, re-fetch with a random query), and then equal the published `.sha256`; only then has the readback passed. When just two of the three agree, find out whether the old package was served instead of calling it live.
 
 ## Layout
 
