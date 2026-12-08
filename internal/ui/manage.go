@@ -10,6 +10,8 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"github.com/laincat/nekophage/internal/presentation"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/archive"
@@ -107,9 +109,7 @@ type manageState struct {
 // openManage shows the window, creating it the first time.
 func (a *App) openManage() {
 	if a.manageWin == nil || a.manageWin.IsDestroyed() {
-		a.manageWin = mygo.NewWindow(mygo.WindowOptions{
-			Title: "源管理", Width: 860, Height: 720, Content: ui.View(rerender(a.manageView)),
-		})
+		a.manageWin = presentation.NewWindow("源管理", 860, 720, rerender(a.manageView))
 		a.refreshServices()
 		a.refreshCollections()
 		a.manageWin.OnClosed(func() {

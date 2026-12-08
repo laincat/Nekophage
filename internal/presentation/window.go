@@ -58,7 +58,8 @@ func NewWindowWithCaption(title string, width, height int, caption func(), draw 
 			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 				ui.Row().
 					Style(style.Height(captionHeight), style.Width(style.Fill),
-						style.Align(style.Center), style.Padding(0, b.Right+12, 0, b.Left+16),
+						style.Align(style.Center), style.Gap(6),
+						style.Padding(0, b.Right+12, 0, b.Left+16),
 						style.Background(style.Palette.Surface)).
 					DragWindow().Children(func() {
 					if caption != nil {

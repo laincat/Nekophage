@@ -69,6 +69,7 @@ func main() {
 	script2 := flag.String("script2", "", "a second source script to install")
 	query := flag.String("query", "", "search keyword")
 	out2 := flag.String("out2", "", "capture again after flipping the appearance, to show the window repainting")
+	report := flag.Duration("report", 0, "after the capture, keep the window up, and report what it holds every this long (for an outside driver)")
 	appearance := flag.String("appearance", "", "choose the window appearance after the window opens: dark, light or system")
 	zoom := flag.Float64("zoom", 0, "lay the window out at 1/zoom its size and draw it zoom times larger, as a 125% or 150% desktop would (0 keeps 100%)")
 	out := flag.String("out", "", "where to write the capture; nothing is written when empty")
@@ -412,7 +413,16 @@ func main() {
 			// the run then ends on its own or when the process is stopped.
 			if *hold > 0 {
 				log.Printf("holding the windows for %s", *hold)
-				time.Sleep(*hold)
+				if *report > 0 {
+					// A driver outside the process injects the clicks and keys;
+					// this is how it learns whether they landed.
+					for deadline := time.Now().Add(*hold); time.Now().Before(deadline); time.Sleep(*report) {
+						query, busy := app.QueryForCheck()
+						log.Printf("report: query=%q busy=%q", query, busy)
+					}
+				} else {
+					time.Sleep(*hold)
+				}
 			}
 			mygo.App.Quit()
 		}()

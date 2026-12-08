@@ -391,6 +391,41 @@ func New(c *core.Core, lib *library.Library, srv *reader.Server) *App {
 	return a
 }
 
+// pageTitle names where the window is, for the caption: the comic that is open,
+// or the screen.
+func (a *App) pageTitle() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.open && a.detailComic.Title != "" {
+		return a.detailComic.Title
+	}
+	switch a.mode {
+	case 1:
+		return "浏览"
+	case 2:
+		return "书架"
+	case 3:
+		return "分类"
+	case 4:
+		return "源收藏"
+	}
+	if q := strings.TrimSpace(a.query); q != "" {
+		return "搜索：" + q
+	}
+	return "搜索"
+}
+
+// captionContent is what the main window's own title bar says: the app, and
+// where in it the user is. The source selector stays in the content, where it
+// already works: a control inside a drag region is a hit-testing problem of its
+// own, and the caption is not the place to solve it.
+func (a *App) captionContent() {
+	t := ui.Current().Theme()
+	ui.Text("Nekophage").Style(style.FontSize(12), style.FontWeight(style.Medium))
+	ui.Text("·").Style(style.FontSize(12), style.TextColor(t.TextMuted))
+	ui.Text(a.pageTitle()).Style(style.FontSize(12), style.TextColor(t.TextMuted), style.NoWrap(true))
+}
+
 // reportShelfError says the shelf could not be read. It takes the lock for the
 // notice alone and lets it go before the window is asked to redraw: setNotice
 // takes that lock itself, so holding it here used to hang the window on a start
@@ -425,7 +460,8 @@ func (a *App) Run() error {
 			a.appearance = appearanceSource("")
 		}
 		mygo.Theme.SetSource(a.appearance)
-		a.win = presentation.NewWindow("Nekophage", 1100, 760, rerender(a.view))
+		a.win = presentation.NewWindowWithCaption("Nekophage", 1100, 760,
+			rerender(a.captionContent), rerender(a.view))
 		if shelfErr != nil {
 			a.reportShelfError(shelfErr)
 		}
@@ -2256,6 +2292,14 @@ func (a *App) ReaderForCheck() *mygo.WebView {
 // search produced, the title of the first, and the sentence shown when it failed.
 // A capture cannot tell a rendered grid from an empty one, so a tool needs the
 // numbers the window is actually drawing from.
+// QueryForCheck is what the search field holds and what the window is doing,
+// so a driver outside the process can tell whether its keys landed.
+func (a *App) QueryForCheck() (query, busy string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.query, a.busy
+}
+
 func (a *App) SearchForCheck() (count int, firstTitle, errText string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
