@@ -78,6 +78,7 @@ func main() {
 	zoom := flag.Float64("zoom", 0, "lay the window out at 1/zoom its size and draw it zoom times larger, as a 125% or 150% desktop would (0 keeps 100%)")
 	out := flag.String("out", "", "where to write the capture; nothing is written when empty")
 	requireReader := flag.Bool("require-reader-shown", false, "with -chapter: fail unless the reader window actually placed its web view")
+	readerPlace := flag.Bool("reader-place", false, "with -chapter: report where the reader says it is and which chapter buttons it offers, so a first or last chapter's edges can be checked")
 	reopenReader := flag.Bool("reopen-reader", false, "with -chapter: read into the chapter, close the reader window for real, open it again and fail unless it returns to the same chapter and page")
 	readerOut := flag.String("reader-out", "", "with -chapter: write what the reader's web view itself shows, which is not always what the window shows")
 	wait := flag.Duration("wait", 10*time.Second, "how long the search may take")
@@ -287,6 +288,15 @@ func main() {
 					return
 				}
 				log.Printf("%s -> %s: capture: %s (%d bytes)", was, next, *out2, len(after))
+			}
+			if *readerPlace {
+				place, err := app.ReaderPlaceForCheck()
+				log.Printf("reader place: %s", place)
+				if err != nil {
+					shotErr = err
+					mygo.App.Quit()
+					return
+				}
 			}
 			if *reopenReader {
 				// The reader window is closed and opened again through the app's
