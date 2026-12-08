@@ -368,6 +368,19 @@ func New(c *core.Core, lib *library.Library, srv *reader.Server) *App {
 	return a
 }
 
+// reportShelfError says the shelf could not be read. It takes the lock for the
+// notice alone and lets it go before the window is asked to redraw: setNotice
+// takes that lock itself, so holding it here used to hang the window on a start
+// that could not read the shelf.
+func (a *App) reportShelfError(err error) {
+	a.mu.Lock()
+	a.setNoticeLocked("读取书架失败:" + explain(err))
+	a.mu.Unlock()
+	if a.win != nil {
+		a.win.Update(bump)
+	}
+}
+
 // Run shows the window and blocks until the app quits.
 func (a *App) Run() error {
 	a.collectionManager, a.collectionErr = collections.Open(a.core.DataDir(), core.NewTransport(nil, userAgent, 0))
@@ -387,9 +400,7 @@ func (a *App) Run() error {
 			Content: ui.View(rerender(a.view)),
 		})
 		if shelfErr != nil {
-			a.mu.Lock()
-			a.setNotice("读取书架失败:" + explain(shelfErr))
-			a.mu.Unlock()
+			a.reportShelfError(shelfErr)
 		}
 		if a.scheme != nil {
 			// The reader reports its position, asks for the next chapter and

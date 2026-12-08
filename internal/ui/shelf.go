@@ -236,9 +236,16 @@ func (a *App) folderNames() []string {
 // setNotice puts a line under the header and redraws.
 func (a *App) setNotice(text string) {
 	a.mu.Lock()
-	a.notice = text
+	a.setNoticeLocked(text)
 	a.mu.Unlock()
 	a.win.Update(bump)
+}
+
+// setNoticeLocked sets the notice for a caller that already holds a.mu, and does
+// not ask the window to redraw: it takes no lock, so holding one is not a way to
+// hang the window.
+func (a *App) setNoticeLocked(text string) {
+	a.notice = text
 }
 
 // shelfDemo runs the folder edits a reader would click, for the tools.
