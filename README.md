@@ -20,6 +20,10 @@ scripts/fetch-core.sh
 go run .
 ```
 
+## 发行
+
+Windows 只发绿色便携版：下载 `Nekophage-<版本>-windows-amd64-<提交>.7z`，用 7z 解压到可写的位置（例如 `D:\Apps\Nekophage`）即可，`data`、`cache`、`logs`、`webview` 四个目录就在程序旁边；没有安装包，也没有安装或卸载步骤，不写注册表。绿色版未签名，首次运行时 Windows 会拦一次，点「更多信息 → 仍要运行」放行。文件校验见同名的 `.sha256`。
+
 ## 文档
 
 - [桌面功能](docs/FEATURES.md)

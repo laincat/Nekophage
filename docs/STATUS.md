@@ -47,10 +47,10 @@ Nekophage 用 MyGo 绘制桌面主窗口，在单独的 WebView 中显示阅读�
 
 `desktop-probes.sh`、`windows-caption-check.ps1` 与 `retry-click.ps1` 都要真实桌面和真实输入，不进无头 CI；无显示器跑的仍是 `sh scripts/check.sh`（以及 macOS 作业里的 `scripts/macos-run.sh`）。
 
-发行入口为 `scripts/package-windows.py`、`scripts/installer-windows.nsi` 和 `scripts/package-macos.sh`。用 `scripts/fetch-core.sh` 同步 Core，或传本地检出路径。生成的版本戳可通过 `Nekophage -version` 回读。
+发行入口为 `scripts/package-windows.py` 和 `scripts/package-macos.sh`。用 `scripts/fetch-core.sh` 同步 Core，或传本地检出路径。Windows 只发绿色便携版：一条命令出一个 7z（加对应 `.sha256`），解压即用，不提供安装包，不产 zip。生成的版本戳可通过 `Nekophage -version` 回读。
 
 ## 待办和历史基线
 
 - UI 重写要继续验证关闭和切源取消、后台 I/O、WebView 隔离、真实解码、源分区名与媒体关闭。
-- 平台与媒体的待验证项见 [视频播放](VIDEO-PLAYBACK.md)。安装器、签名和各平台真实窗口的结论以对应发行验证为准。
+- 平台与媒体的待验证项见 [视频播放](VIDEO-PLAYBACK.md)。签名和各平台真实窗口的结论以对应发行验证为准。
 - 历史能力盘点见 [代码审核](CODE-AUDIT.md) 与 [架构审核](analysis/architecture-audit.html)。旧状态流水账可从 `git show 341cb9c:docs/STATUS.md` 找到。

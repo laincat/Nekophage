@@ -47,10 +47,10 @@ The desktop uses MyGo for its main window and separate WebViews for reading, sig
 
 `desktop-probes.sh`, `windows-caption-check.ps1` and `retry-click.ps1` need a real desktop and real input, so none of them runs in headless CI; what runs without a display is still `sh scripts/check.sh` (and `scripts/macos-run.sh` in the macOS job).
 
-Release entry points are `scripts/package-windows.py`, `scripts/installer-windows.nsi` and `scripts/package-macos.sh`. Run `scripts/fetch-core.sh` to sync Core or pass a local checkout path. Run `Nekophage -version` to confirm the generated revision stamp.
+Release entry points are `scripts/package-windows.py` and `scripts/package-macos.sh`. Run `scripts/fetch-core.sh` to sync Core or pass a local checkout path. Windows ships a portable build only: one command produces a 7z and its `.sha256`, extracted where it is run, with no setup program and no zip. Run `Nekophage -version` to confirm the generated revision stamp.
 
 ## Follow-up and historical baselines
 
 - Carry window and source-switch cancellation, background I/O, WebView isolation, real decode, source partitions and media closure into the UI rewrite.
-- See [Video playback](VIDEO-PLAYBACK.en.md) for platform and media items still to verify. Consult the corresponding release tests for installers, signing and native windows on each platform.
+- See [Video playback](VIDEO-PLAYBACK.en.md) for platform and media items still to verify. Consult the corresponding release tests for signing and native windows on each platform.
 - See the [code audit](CODE-AUDIT.en.md) and [architecture audit](analysis/architecture-audit.html) for historical baselines. The old status log is available with `git show 341cb9c:docs/STATUS.en.md`.

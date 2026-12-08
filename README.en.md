@@ -20,6 +20,10 @@ scripts/fetch-core.sh
 go run .
 ```
 
+## Distribution
+
+Windows ships a portable build only: download `Nekophage-<version>-windows-amd64-<commit>.7z` and extract it with 7z somewhere writable (for example `D:\Apps\Nekophage`). The `data`, `cache`, `logs` and `webview` folders sit beside the executable; there is no setup program, no install or uninstall step and no registry entry. The build is unsigned, so Windows stops it once on first start — allow it with More info → Run anyway. The file hash is in the matching `.sha256`.
+
 ## Documentation
 
 - [Desktop features](docs/FEATURES.en.md)
