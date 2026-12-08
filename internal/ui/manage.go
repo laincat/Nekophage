@@ -592,7 +592,7 @@ func (a *App) pickBackup() {
 	a.manage.backupBusy = true
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Parent:  a.manageWin,
+			Parent:  a.dialogParent(),
 			Title:   "选择 .venera 备份",
 			Filters: []mygo.FileFilter{{Name: "Venera 备份", Extensions: []string{"venera", "zip"}}},
 		})

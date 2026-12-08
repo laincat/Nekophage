@@ -22,7 +22,7 @@ import (
 // exportBackup writes a backup to the path the user picks.
 func (a *App) exportBackup() {
 	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-		Parent:      a.manageWin,
+		Parent:      a.dialogParent(),
 		Title:       "导出 .venera 备份",
 		DefaultPath: "nekophage.venera",
 		ButtonLabel: "导出",

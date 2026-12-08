@@ -232,6 +232,8 @@ type App struct {
 	// save it are waited for before the app leaves.
 	appearance       mygo.ThemeSource
 	appearanceWrites sync.WaitGroup
+	// settingsWin is the app's settings window, made on demand.
+	settingsWin *mygo.Window
 	// legacyStates draws the loading, empty and failed states as they were
 	// before they were shared: one spinner and one line. A screen whose
 	// skeleton is the wrong size falls back to it through one switch
@@ -255,6 +257,8 @@ type DevOptions struct {
 	// photograph their caption and empty state without a book or a source.
 	Novel       bool
 	VideoWindow bool
+	// SettingsPage opens the app's settings window, for a photograph of it.
+	SettingsPage bool
 	// LegacyStates draws the old one-line loading and empty states, which a
 	// tool photographs to show the fallback still works.
 	LegacyStates bool
@@ -492,6 +496,9 @@ func (a *App) Run() error {
 		}
 		if a.dev.VideoWindow {
 			a.openVideo()
+		}
+		if a.dev.SettingsPage {
+			a.openSettings()
 		}
 		if a.dev.Browse {
 			a.setMode(1)
@@ -1501,7 +1508,7 @@ func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
 	// The row holds a title, a source select, the mode switch and five
 	// buttons: it wraps onto a second line rather than clipping the last one
 	// when the window is narrow or the desktop is scaled.
-	ui.Row().Style(style.Padding(12, 16), style.Gap(10), style.Align(style.Center), style.Wrap(true)).Children(func() {
+	ui.Row().Style(style.Padding(12, 16), style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
 		// With the window's own caption the name is already above the content;
 		// without one, the page carries it.
 		if ui.Current().TitleBar().Peek().Height == 0 {
@@ -1516,7 +1523,7 @@ func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
 			// The list shows each source's name; the index picks its key.
 			selSig := strSignal("source", func() string { return "" })
 			keepSignal(selSig, func() string { return a.sourceLabel(sources) })
-			ui.Select(selSig, options).Style(style.Width(170)).OnChange(func() {
+			ui.Select(selSig, options).Style(style.Width(148)).OnChange(func() {
 				sel := selSig.Get()
 				if i := indexOfOption(options, sel); i >= 0 && i < len(sources) {
 					a.mu.Lock()
@@ -1538,24 +1545,11 @@ func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
 		}
 		mode := a.mode
 		modeSig := a.modeSignal()
-		ui.Segmented(modeSig, "搜索", "浏览", "书架").Style(style.Width(180)).Label("模式").OnChange(func() {
+		// Every screen the window has is one segment: the two that used to be
+		// buttons beside the switch are the same choice, and the row has to fit
+		// on one line.
+		ui.Segmented(modeSig, "搜索", "浏览", "书架", "分类", "收藏").Style(style.Width(288)).Label("模式").OnChange(func() {
 			a.setMode(modeSig.Get())
-		})
-		ui.Button("分类").OnClick(func() {
-			defer bump()
-			a.setMode(3)
-		})
-		ui.Button("源收藏").OnClick(func() {
-			defer bump()
-			a.setMode(4)
-		})
-		// The appearance moves into the settings page; until that page exists it
-		// is one control here, so the choice can be made and seen at once.
-		a.mu.Lock()
-		appearance := a.appearance
-		a.mu.Unlock()
-		ui.Button(appearanceLabel(appearance)).Style(style.Width(126)).OnClick(func() {
-			a.changeAppearance(nextAppearance(appearance))
 		})
 		if mode == 0 {
 			querySig := a.querySignal()
@@ -1604,21 +1598,20 @@ func (a *App) header(t *ui.Theme, sources []plugin.Record, options []string) {
 				})
 			}
 		}
+		// The three windows that are not a screen of this one live behind one
+		// menu, so the row stays a row at 1100 and at a scaled desktop.
+		ui.MenuButton("更多", func(m *ui.Menu) {
+			m.Item("AI").OnClick(func() { a.openAI(); bump() })
+			m.Item("视频").OnClick(func() { a.openVideo(); bump() })
+			m.Item("小说").OnClick(func() { a.openNovel(); bump() })
+		})
 		ui.Button("源管理").OnClick(func() {
 			defer bump()
 			a.openManage()
 		})
-		ui.Button("AI").OnClick(func() {
+		ui.Button("设置").OnClick(func() {
 			defer bump()
-			a.openAI()
-		})
-		ui.Button("视频").OnClick(func() {
-			defer bump()
-			a.openVideo()
-		})
-		ui.Button("小说").OnClick(func() {
-			defer bump()
-			a.openNovel()
+			a.openSettings()
 		})
 	})
 	ui.Divider()
