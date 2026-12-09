@@ -49,8 +49,21 @@ Nekophage 用 MyGo 绘制桌面主窗口，在单独的 WebView 中显示阅读�
 
 发行入口为 `scripts/package-windows.py` 和 `scripts/package-macos.sh`。用 `scripts/fetch-core.sh` 同步 Core，或传本地检出路径。Windows 只发绿色便携版：一条命令出一个 7z（加对应 `.sha256`），解压即用，不提供安装包，不产 zip。生成的版本戳可通过 `Nekophage -version` 回读。
 
+## 桌面行为与截图证据
+
+桌面窗口用 MyGo `v1.0.0-beta.8`（PR #15）。同一夹具（`cmd/uicheck` 与仓库回环源）在两版各拍一遍：浏览、搜索结果、详情、阅读窗页面、设置页与阅读窗整窗逐字节相同；书架只有 44 像素不同，是相对时间「3 分钟前」与「4 分钟前」的数字。排版、字体与滚动偏移没有变化。
+
+- **获焦与失焦要分开拍。** 窗口失焦时 MyGo 把主按钮从强调色填充改成 `primaryFadedStyle` 的描边样式，标题栏字形同时变暗，这是 Windows 应有的样子。beta.6 失焦后不重绘，同一屏在 beta.6 里仍亮着；beta.8 会重绘。比较两个版本时，获焦一张、失焦一张，不能拿一张比另一张。
+- **中文输入法端到端已验证**（2026-12-09，Windows 微软拼音）：`nihao` 组合成 `nǐhǎo`（带下划线）→ 空格选词得 `你好` → 回车搜索，标题变「搜索: 你好」、最近搜索出现「你好」。候选窗（`Microsoft.IME.UIManager.CandidateWindow.Host`，625×70）在屏幕 `1746,396`，正好在输入框（约 `1681..1870 × 366..401`）下方。C8 的「IME 端到端待确认」据此关闭；候选窗位置与 beta.6 相同，beta.8 新增的是组合文本进入 `ObserveInput` 事件流。
+- **滚轮不倒退**（beta.8 回归）：60 条书架长列表，12 次快速滚轮（每次 2 格、间隔 60ms）加惯性尾巴，25 帧逐帧位移 `156 192 215 181 199 198 179 216 199 189 188 216 | 0 0 0 0 0 0 0 0`（像素，正为向上），没有一次回退。
+- **标题栏**在 beta.8 上仍可被真实输入驱动：`scripts/windows-caption-check.ps1` 七项全 PASS。
+
+截图、逐帧图、md5 表与测量脚本在 `E:/Code/local-reports/nekophage-ui-port/mygo-beta8/`（先看 `measurements.md`）。
+
 ## 待办和历史基线
 
 - UI 重写要继续验证关闭和切源取消、后台 I/O、WebView 隔离、真实解码、源分区名与媒体关闭。
+- 失焦/获焦两态目前只逐屏拍过浏览页与标题栏；其余屏按上面的规范补齐后再写进这一节。
 - 平台与媒体的待验证项见 [视频播放](VIDEO-PLAYBACK.md)。签名和各平台真实窗口的结论以对应发行验证为准。
+- MyGo 升级的对照截图与三项专项结论见 [MyGo 与桌面证据](#桌面行为与截图证据)；输入法与滚轮已验，输入法的组合事件流仍只能看代码与截图，不进自动化断言。
 - 历史能力盘点见 [代码审核](CODE-AUDIT.md) 与 [架构审核](analysis/architecture-audit.html)。旧状态流水账可从 `git show 341cb9c:docs/STATUS.md` 找到。
