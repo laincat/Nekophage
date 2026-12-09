@@ -53,6 +53,12 @@ if [ -n "${NK_READ_SERVE:-}" ]; then
 	serve="-serve ${NK_READ_SERVE}"
 fi
 
+# A leftover probe holding the port would fail every request this run serves,
+# and the failure would look like the source's. Say whose it is instead.
+if [ -n "${NK_READ_SERVE:-}" ]; then
+	sh scripts/probe-port.sh "$NK_READ_SERVE"
+fi
+
 rc=0
 # shellcheck disable=SC2086 # serve is either empty or one flag and its value
 go run ./cmd/readercheck -script "$src" -query "$query" $serve -out "$shot" "$@" >"$log" 2>&1 || rc=$?

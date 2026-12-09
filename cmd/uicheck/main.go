@@ -123,6 +123,8 @@ func main() {
 	logsShot := flag.Bool("logs", false, "open the source log panel and capture it")
 	logsOut := flag.String("logs-out", "", "where to write the log-panel capture")
 	backupCookies := flag.Bool("backup-cookies", false, "start the sources window with the backup cookie checkbox ticked")
+	comicTracks := flag.String("comic-tracks", "", "directory whose index.json, extended.json and mods.json are read as the three comic subscription tracks")
+	comicTracksOut := flag.String("comic-tracks-out", "", "where to write a capture of the sources window after the three tracks are read")
 	videoScript := flag.String("video-script", "", "video source script to install")
 	videoQuery := flag.String("video", "", "search the video window for this text, open the first result and play it")
 	videoFrame := flag.String("video-frame", "", "where to write the frame read back from the player")
@@ -141,7 +143,7 @@ func main() {
 	hold := flag.Duration("hold", 0, "keep the windows open this long after the capture, for an outside driver")
 	dir := flag.String("dir", "", "profile directory; a fresh one under the temp directory when empty")
 	flag.Parse()
-	if *script == "" && *script2 == "" && *videoScript == "" && *dir == "" {
+	if *script == "" && *script2 == "" && *videoScript == "" && *dir == "" && *comicTracks == "" {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -201,6 +203,25 @@ func main() {
 	if err := mygo.Protocol.Handle(reader.Scheme, srv); err != nil {
 		log.Fatalf("scheme: %v", err)
 	}
+	// A subscription document is fetched through the app's own transport, so a
+	// probe of the three tracks serves the fixtures itself: three files on
+	// disk, no site and no network.
+	var comicTrackURLs []string
+	if *comicTracks != "" {
+		for _, name := range []string{"index.json", "extended.json", "mods.json"} {
+			if _, err := os.Stat(filepath.Join(*comicTracks, name)); err != nil {
+				log.Fatalf("comic tracks: %v", err)
+			}
+		}
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			log.Fatalf("comic tracks: %v", err)
+		}
+		defer ln.Close()
+		go http.Serve(ln, http.FileServer(http.Dir(*comicTracks)))
+		base := "http://" + ln.Addr().String()
+		comicTrackURLs = []string{base + "/index.json", base + "/extended.json", base + "/mods.json"}
+	}
 	app := ui.New(c, lib, srv)
 	jsui.Attach(app)
 	// The reader's place lives in its own page storage, which belongs to the
@@ -218,7 +239,8 @@ func main() {
 		SearchAll: *searchAll, OpenLast: *openLast, Category: *categoryShot, Rank: *rank, Favorites: *favorites, Callback: *callback,
 		Tag:      *tag,
 		KeepPage: *keepPage, Favourite: *favourite, OpenSettings: *settingsShot, BackupCookies: *backupCookies,
-		SetSetting: *setSetting, AI: *aiShot, AITest: *aiTest, AIPrompt: *aiPrompt, AIModel: *aiModel,
+		ComicTracks: comicTrackURLs,
+		SetSetting:  *setSetting, AI: *aiShot, AITest: *aiTest, AIPrompt: *aiPrompt, AIModel: *aiModel,
 		Video: *videoQuery, VideoOut: *videoFrame, VideoQuit: *videoQuery != "", VideoForceHLS: *videoHLS, VideoForceNative: *videoNative, VideoRequireAudio: *videoAudio, VideoTrailer: *videoTrailer, PlayerOut: *playerOut, VideoListOut: *videoListOut, VideoRequireSubtitles: *videoSubs || *videoSubsText != "", VideoSubtitleText: *videoSubsText})
 
 	if *videoMedia != "" {
@@ -262,6 +284,20 @@ func main() {
 			}
 			if *out != "" {
 				log.Printf("capture: %s (%d bytes)", *out, len(data))
+			}
+			if *comicTracks != "" {
+				// The merged list, not the picture: a row that renders empty
+				// and a row that was never read look the same in a capture.
+				log.Printf("comic tracks: %s", app.ComicTracksForCheck())
+				if win := app.ManageWindow(); win != nil && *comicTracksOut != "" {
+					if shot, err := win.CapturePage(); err == nil {
+						if werr := os.WriteFile(*comicTracksOut, shot, 0o644); werr == nil {
+							log.Printf("comic tracks capture: %s (%d bytes)", *comicTracksOut, len(shot))
+						}
+					} else {
+						log.Printf("comic tracks capture: %v", err)
+					}
+				}
 			}
 			if *requireReader {
 				if err := checkReaderShown(app, *readerOut); err != nil {

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "扩展甲",
+    "key": "ext_a",
+    "version": "1.0.0",
+    "fileName": "ext_a.js"
+  },
+  {
+    "name": "共享源（扩展）",
+    "key": "shared",
+    "version": "1.0.0",
+    "fileName": "shared_older.js"
+  }
+]

@@ -65,6 +65,17 @@ func boolSignal(key string, initial func() bool) *ui.Signal[bool] {
 	return s
 }
 
+// setBoolSignal gives a widget value that lives as long as the app, or makes it
+// the first time. A reload that seeds a list's ticks has to write through the
+// same key the widget reads, or the old ticks would stay on the new rows.
+func setBoolSignal(key string, v bool) {
+	if s, ok := boolSignals[key]; ok {
+		s.Set(v)
+		return
+	}
+	boolSignals[key] = ui.NewSignal(v)
+}
+
 // resultItem is one card of the results grid: the comic and the source it
 // came from, since ids are unique only within a source.
 type resultItem struct {

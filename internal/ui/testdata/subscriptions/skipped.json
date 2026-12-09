@@ -1,0 +1,13 @@
+[
+  {
+    "name": "好的一条",
+    "key": "good_entry",
+    "version": "1.0.0",
+    "fileName": "ext_a.js"
+  },
+  {
+    "name": "没有 key 的一条",
+    "version": "1.0.0",
+    "fileName": "ext_a.js"
+  }
+]
