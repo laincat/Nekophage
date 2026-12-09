@@ -48,7 +48,11 @@ func (m *manageState) recordCallback(settingKey, answer string, err error) {
 type manageState struct {
 	sourceKind string
 	scriptURL  string
-	indexURL   string
+	// A comic publication may split its list into a main track, an extended
+	// track and MOD entries. One address per track, each remembered on its own,
+	// so editing the extended list leaves the main one as typed.
+	indexTracks  [laneCount]string
+	tracksSeeded bool
 	// The video subscription is a vcvideo.json document, not a comic index, so
 	// it has its own address and its own rows. Sharing the comic rows would put
 	// a video plugin in a list the comic list can install from.
@@ -58,8 +62,16 @@ type manageState struct {
 	busy           string
 	errText        string
 	notice         string
-	rows           []subscription.Row
-	rowsTitle      string
+	// comicRows is the merged list, one row per key, each remembering the
+	// track it came from. comicSelection is what a batch install may take; a
+	// new listing seeds it with the preselection, which leaves MOD and
+	// self-hosted entries unchecked. comicProblems are the documents and
+	// entries that could not be read, each naming its track.
+	comicRows      []comicTrackRow
+	comicRowsTitle string
+	comicSelection map[string]bool
+	comicProblems  []string
+	comicSummary   string
 	removing       string
 
 	// settingsFor is the source whose settings panel is open, with its
@@ -168,9 +180,7 @@ func (a *App) manageView() {
 	if m.sourceKind == "" {
 		m.sourceKind = "漫画源"
 	}
-	if m.indexURL == "" {
-		m.indexURL = a.defaultIndex
-	}
+	a.seedIndexTracks()
 	if m.videoIndexURL == "" {
 		m.videoIndexURL = a.defaultVideoIndexURL
 	}
@@ -196,16 +206,28 @@ func (a *App) manageView() {
 					a.pickSourceFile()
 				})
 			})
+			// One address per track: main, extended and MOD. Each is read on its
+			// own, so a broken document costs its own track and not the others.
+			for _, lane := range lanes {
+				a.indexTrackRow(lane)
+			}
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				indexSig := strSignal("manage-index-url", func() string { return m.indexURL })
-				ui.TextInput(indexSig).OnChange(func() {
-					m.indexURL = indexSig.Get()
-				}).Placeholder("漫画订阅 https://…/index.json").Style(style.Grow(1))
 				ui.Button("读取订阅").Disabled(m.busy != "").OnClick(func() {
 					defer bump()
-					a.loadIndex(m.indexURL)
+					a.loadSubscriptions()
 				})
+				ui.Button(fmt.Sprintf("安装所选（%d）", a.selectedComicCount())).Disabled(m.busy != "" || a.selectedComicCount() == 0).OnClick(func() {
+					defer bump()
+					a.installSelectedComicRows()
+				})
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("同名的源按 主 > 扩展 > MOD 取；MOD 与自托管条目默认不选。").Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if m.comicSummary != "" {
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("读到的："+m.comicSummary).Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
+			}
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				videoSig := strSignal("manage-video-index-url", func() string { return m.videoIndexURL })
 				ui.TextInput(videoSig).OnChange(func() {
@@ -240,15 +262,23 @@ func (a *App) manageView() {
 		ui.Divider()
 
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if len(m.rows) > 0 {
-			ui.Text(m.rowsTitle).Style(style.Padding(8, 16), style.FontSize(13), style.FontWeight(style.Bold))
-			rows := make([]int, len(m.rows))
-			for i := range m.rows {
-				rows[i] = i
-			}
-			ui.List(rows, func(i int) int { return i }, func(i int, r ui.ListRow) {
-				a.indexRow(t, m.rows[i])
+		if len(m.comicRows) > 0 {
+			ui.Text(m.comicRowsTitle).Style(style.Padding(8, 16), style.FontSize(13), style.FontWeight(style.Bold))
+			ui.List(m.comicRows, func(row comicTrackRow) string { return row.Key }, func(row comicTrackRow, r ui.ListRow) {
+				a.indexRow(t, row)
 			}).Style(style.MaxHeight(240))
+			ui.Divider()
+		}
+
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if len(m.comicProblems) > 0 {
+			ui.Column().Style(style.Padding(6, 16), style.Gap(2)).Children(func() {
+				ui.Textf("有 %d 处没能读出来（其余条目仍可安装）", len(m.comicProblems)).Style(style.FontSize(12), style.TextColor(style.RGB(230, 140, 0)))
+				for _, line := range m.comicProblems {
+					// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(line).Style(style.FontSize(11), style.TextColor(t.TextMuted)).Selectable()
+				}
+			})
 			ui.Divider()
 		}
 
@@ -280,23 +310,63 @@ func (a *App) manageView() {
 	})
 }
 
-func (a *App) indexRow(t *ui.Theme, row subscription.Row) {
+// indexTrackRow is one address of the comic subscription: the track's name, then
+// the address as typed. Each track keeps its own value, so editing the extended
+// list leaves the main one as it was.
+func (a *App) indexTrackRow(lane subscriptionLane) {
+	m := &a.manage
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(lane.title()).Style(style.Width(56), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+		indexSig := strSignal("manage-index-url-"+lane.key(), func() string { return m.indexTracks[lane] })
+		ui.TextInput(indexSig).OnChange(func() {
+			m.indexTracks[lane] = indexSig.Get()
+		}).Placeholder("漫画订阅 https://…/" + lane.exampleFile()).Style(style.Grow(1))
+	})
+}
+
+func (a *App) indexRow(t *ui.Theme, row comicTrackRow) {
+	m := &a.manage
 	ui.Row().Style(style.Padding(6, 16), style.Gap(10), style.Align(style.Center)).Children(func() {
+		// A tick is what a batch install takes. Self-hosted entries have none:
+		// the address in the index is an example instance, so they are only
+		// installed by hand.
+		if row.selectable() {
+			pick := boolSignal("comic-pick:"+row.Key, func() bool { return m.comicSelection[row.Key] })
+			ui.Checkbox(pick, "").OnChange(func() {
+				if m.comicSelection == nil {
+					m.comicSelection = map[string]bool{}
+				}
+				m.comicSelection[row.Key] = pick.Get()
+				bump()
+			})
+		}
 		ui.Column().Style(style.Gap(2), style.Grow(1)).Children(func() {
-			ui.Text(row.Name).Style(style.SingleLine(true))
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.Text(row.Name).Style(style.SingleLine(true))
+				if row.SelfHosted {
+					ui.Text("自托管").Style(style.FontSize(10), style.TextColor(style.Palette.Accent))
+				}
+			})
+			detail := fmt.Sprintf("v%s · %s · %s", row.Version, row.Lane.title(), statusText(row.Row))
+			if row.SelfHosted {
+				detail += " · 自托管实例，需手动安装"
+			}
 			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Textf("v%s · %s", row.Version, statusText(row)).Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
+			ui.Text(detail).Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
 		})
 		switch row.Status {
-		case subscription.StatusNew:
-			ui.Button("安装").OnClick(func() {
+		case subscription.StatusNew, subscription.StatusUpdate:
+			label := "安装"
+			if row.Status == subscription.StatusUpdate {
+				label = "更新"
+			}
+			if row.SelfHosted {
+				label = "手动安装"
+			}
+			ui.Button(label).OnClick(func() {
 				defer bump()
-				a.installEntry(row)
-			})
-		case subscription.StatusUpdate:
-			ui.Button("更新").OnClick(func() {
-				defer bump()
-				a.installEntry(row)
+				a.installComicRows([]comicTrackRow{row})
 			})
 		case subscription.StatusInstalled:
 			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -493,58 +563,130 @@ func (a *App) installScript(rawURL string) {
 	}()
 }
 
-func (a *App) loadIndex(rawURL string) {
-	rawURL = strings.TrimSpace(rawURL)
-	if rawURL == "" {
+// loadSubscriptions reads every filled comic track and lists what they hold. It
+// reads on its own goroutine, so a slow or dead address does not hold the
+// window. One document failing is a problem of that document; the rows the
+// other tracks listed are still shown and installable.
+func (a *App) loadSubscriptions() {
+	a.seedIndexTracks()
+	filled := 0
+	for _, lane := range lanes {
+		if strings.TrimSpace(a.manage.indexTracks[lane]) != "" {
+			filled++
+		}
+	}
+	if filled == 0 {
 		return
 	}
+	addresses := a.indexAddresses()
 	a.manage.start("正在读取订阅…")
 	go func() {
 		ctx, cancel := a.manageContext()
 		defer cancel()
 		ctx, cancel = context.WithTimeout(ctx, 120*time.Second)
 		defer cancel()
-		idx, rows, err := a.lib.Index(ctx, rawURL)
+		rows, docs, problems := a.readTracksNow(ctx, addresses)
 		a.manageWin.Update(func() {
 			defer bump()
 			m := &a.manage
 			m.busy = ""
-			if err != nil {
-				m.done(err, "")
+			a.applyListing(rows, docs, problems)
+			m.errText = ""
+			if len(problems) > 0 {
+				m.notice = fmt.Sprintf("有 %d 处没能读出来，其余条目仍可安装", len(problems))
 				return
 			}
-			a.defaultIndex = rawURL
-			m.rows, m.rowsTitle = rows, "订阅中的源"
-			m.errText, m.notice = "", ""
-			// Entries the parser skipped are reported with the rows, not
-			// hidden: a hand-edited index often has one bad line.
-			if len(idx.Problems) > 0 {
-				m.notice = fmt.Sprintf("订阅中有 %d 项被跳过", len(idx.Problems))
-			}
-			a.manage.indexURL = rawURL
+			m.notice = trackSummary(docs)
 		})
 	}()
 }
 
-func (a *App) installEntry(row subscription.Row) {
-	indexURL := strings.TrimSpace(a.manage.indexURL)
-	a.manage.start("正在安装 " + row.Name + "…")
+// applyListing puts a freshly read listing on the manager and seeds the
+// selection it starts with. Called on the window's goroutine.
+func (a *App) applyListing(rows []comicTrackRow, docs []laneDocument, problems []string) {
+	m := &a.manage
+	m.comicRows = rows
+	m.comicProblems = problems
+	m.comicSelection = preselectedKeys(rows)
+	m.comicRowsTitle = fmt.Sprintf("订阅中的源（%d 个）", len(rows))
+	m.comicSummary = trackSummary(docs)
+	for _, row := range rows {
+		setBoolSignal("comic-pick:"+row.Key, m.comicSelection[row.Key])
+	}
+}
+
+// selectedComicCount is what 安装所选 would take now.
+func (a *App) selectedComicCount() int {
+	m := &a.manage
+	n := 0
+	for _, row := range m.comicRows {
+		if row.selectable() && m.comicSelection[row.Key] {
+			n++
+		}
+	}
+	return n
+}
+
+// installSelectedComicRows installs every ticked row and then re-reads the
+// tracks: the statuses are Core's answer rather than a guess.
+func (a *App) installSelectedComicRows() {
+	m := &a.manage
+	todo := make([]comicTrackRow, 0, len(m.comicSelection))
+	for _, row := range m.comicRows {
+		if row.selectable() && m.comicSelection[row.Key] {
+			todo = append(todo, row)
+		}
+	}
+	a.installComicRows(todo)
+}
+
+func (a *App) installComicRows(todo []comicTrackRow) {
+	if len(todo) == 0 {
+		return
+	}
+	addresses := a.indexAddresses()
+	a.manage.start(fmt.Sprintf("正在安装 %d 个源…", len(todo)))
 	go func() {
+		installed := 0
+		failures := make([]string, 0, len(todo))
+		for i, row := range todo {
+			ctx, cancel := a.manageContext()
+			if ctx.Err() != nil {
+				cancel()
+				break
+			}
+			ctx, cancel = context.WithTimeout(ctx, 120*time.Second)
+			name := row.Name
+			a.manageWin.Update(func() {
+				defer bump()
+				a.manage.busy = fmt.Sprintf("正在安装 %d/%d：%s", i+1, len(todo), name)
+			})
+			_, err := a.lib.InstallEntry(ctx, row.Entry, row.IndexURL)
+			cancel()
+			if err != nil {
+				log.Printf("nekophage: 源 %s 安装失败：%v", row.Key, err)
+				failures = append(failures, name+"："+err.Error())
+				continue
+			}
+			installed++
+		}
+		notice := fmt.Sprintf("已安装 %d 个源", installed)
+		if len(failures) > 0 {
+			notice = fmt.Sprintf("已安装 %d 个源，%d 个没装上", installed, len(failures))
+		}
 		ctx, cancel := a.manageContext()
 		defer cancel()
 		ctx, cancel = context.WithTimeout(ctx, 120*time.Second)
 		defer cancel()
-		rec, err := a.lib.InstallEntry(ctx, row.Entry, indexURL)
+		rows, docs, problems := a.readTracksNow(ctx, addresses)
 		a.manageWin.Update(func() {
 			defer bump()
-			if err != nil {
-				a.manage.done(err, "")
-				return
-			}
-			a.manage.done(nil, "已安装 "+rec.Name)
+			m := &a.manage
+			m.busy = ""
+			a.applyListing(rows, docs, problems)
+			m.notice = notice
+			m.errText = strings.Join(failures, "\n")
 			a.refreshSources()
-			// Refresh the statuses from the same index.
-			a.loadIndex(indexURL)
 		})
 	}()
 }

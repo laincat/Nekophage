@@ -1,0 +1,21 @@
+[
+  {
+    "name": "主订阅甲",
+    "key": "main_a",
+    "version": "1.0.0",
+    "fileName": "main_a.js",
+    "description": "main track entry"
+  },
+  {
+    "name": "主订阅乙",
+    "key": "main_b",
+    "version": "1.0.0",
+    "fileName": "main_b.js"
+  },
+  {
+    "name": "共享源（主）",
+    "key": "shared",
+    "version": "2.0.0",
+    "fileName": "shared.js"
+  }
+]

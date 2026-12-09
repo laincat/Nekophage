@@ -207,8 +207,10 @@ type App struct {
 	playerSess     *player.Session
 	novelWin       *mygo.Window
 	novels         novelPanel
-	// defaultIndex is the index URL tried first in the manager.
-	defaultIndex string
+	// defaultIndexes is the comic subscription address tried first for each
+	// track: the main list, the extended list and the MOD list. Each is
+	// editable, and the manager remembers what was last filled for it.
+	defaultIndexes [laneCount]string
 	// defaultVideoIndexURL is the vcvideo.json address tried first in the
 	// manager's video subscription row.
 	defaultVideoIndexURL string
@@ -395,10 +397,17 @@ type DevOptions struct {
 	favourited bool
 }
 
-// defaultComicIndex is the legacy comic index generated from the project's own
-// collection. compat/comic-index.json in VeneraCat-Sources is that file; each
-// entry points at the pinned script and states the source's own requirement.
-const defaultComicIndex = "https://raw.githubusercontent.com/laincat/VeneraCat-Sources/main/compat/comic-index.json"
+// The manager's three comic subscription tracks start on the addresses the
+// vensrc publication keeps at its latest release: the curated main list, the
+// wider extended list and the MOD list it maintains itself. A publication that
+// keeps one list still works - fill the main track and leave the others empty.
+// Every entry of these lists points at the pinned script and states the
+// source's own requirement, which is still enforced.
+const (
+	defaultMainIndex     = "https://github.com/laincat/vensrc/releases/latest/download/index.json"
+	defaultExtendedIndex = "https://github.com/laincat/vensrc/releases/latest/download/extended.json"
+	defaultModIndex      = "https://github.com/laincat/vensrc/releases/latest/download/mods.json"
+)
 
 // defaultVideoIndex is the video subscription generated from the same
 // collection. It is a vcvideo.json document, not a comic index: a comic-only
@@ -416,13 +425,13 @@ func New(c *core.Core, lib *library.Library, srv *reader.Server) *App {
 		movePick: map[string]string{}, favFolder: shelf.DefaultFolder,
 		// Both mean "no chapter asked for"; zero would open the first one.
 		resumeChapter: -1,
-		// The manager opens on our own collection's comic index, so a first
+		// The manager opens on the three tracks vensrc publishes, so a first
 		// start has something to install instead of an empty box. A source
 		// whose own minAppVersion is above this client's level stays refused:
 		// the index states the requirement, it does not relax it. The video
 		// subscription starts on the collection's vcvideo.json for the same
 		// reason, in the window's video row.
-		defaultIndex:         defaultComicIndex,
+		defaultIndexes:       [laneCount]string{laneMain: defaultMainIndex, laneExtended: defaultExtendedIndex, laneMod: defaultModIndex},
 		defaultVideoIndexURL: defaultVideoIndex}
 	a.dev.OpenChapter = -1
 	return a

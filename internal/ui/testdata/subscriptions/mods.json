@@ -1,0 +1,15 @@
+[
+  {
+    "name": "MOD 甲",
+    "key": "mod_a",
+    "version": "1.0.0",
+    "fileName": "mod_a.js"
+  },
+  {
+    "name": "MOD 自托管",
+    "key": "mod_self",
+    "version": "1.0.0",
+    "fileName": "mod_self.js",
+    "selfHosted": true
+  }
+]
