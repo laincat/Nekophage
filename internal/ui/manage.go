@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/archive"
 	"github.com/laincat/nekophage/internal/core"
+	"github.com/laincat/nekophage/internal/videoindex"
 	"github.com/laincat/veneracat-core/plugin"
 	"github.com/laincat/veneracat-core/subscription"
 )
@@ -48,12 +49,18 @@ type manageState struct {
 	sourceKind string
 	scriptURL  string
 	indexURL   string
-	busy       string
-	errText    string
-	notice     string
-	rows       []subscription.Row
-	rowsTitle  string
-	removing   string
+	// The video subscription is a vcvideo.json document, not a comic index, so
+	// it has its own address and its own rows. Sharing the comic rows would put
+	// a video plugin in a list the comic list can install from.
+	videoIndexURL  string
+	videoRows      []videoindex.Row
+	videoRowsTitle string
+	busy           string
+	errText        string
+	notice         string
+	rows           []subscription.Row
+	rowsTitle      string
+	removing       string
 
 	// settingsFor is the source whose settings panel is open, with its
 	// declaration and the values in force.
@@ -164,6 +171,9 @@ func (a *App) manageView() {
 	if m.indexURL == "" {
 		m.indexURL = a.defaultIndex
 	}
+	if m.videoIndexURL == "" {
+		m.videoIndexURL = a.defaultVideoIndexURL
+	}
 
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		ui.Column().Style(style.Padding(16), style.Gap(8)).Children(func() {
@@ -196,6 +206,20 @@ func (a *App) manageView() {
 					a.loadIndex(m.indexURL)
 				})
 			})
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				videoSig := strSignal("manage-video-index-url", func() string { return m.videoIndexURL })
+				ui.TextInput(videoSig).OnChange(func() {
+					m.videoIndexURL = videoSig.Get()
+				}).Placeholder("视频订阅 https://…/vcvideo.json").Style(style.Grow(1))
+				ui.Button("读取视频订阅").Disabled(m.busy != "").OnClick(func() {
+					defer bump()
+					a.loadVideoIndex(m.videoIndexURL)
+				})
+				ui.Button("全部安装").Disabled(m.busy != "" || videoInstallableCount(m.videoRows) == 0).OnClick(func() {
+					defer bump()
+					a.installAllVideoEntries()
+				})
+			})
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if m.errText != "" {
 				ui.Text(m.errText).Style(style.TextColor(style.RGB(224, 49, 49)), style.FontSize(12)).Selectable()
@@ -224,6 +248,15 @@ func (a *App) manageView() {
 			}
 			ui.List(rows, func(i int) int { return i }, func(i int, r ui.ListRow) {
 				a.indexRow(t, m.rows[i])
+			}).Style(style.MaxHeight(240))
+			ui.Divider()
+		}
+
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if len(m.videoRows) > 0 {
+			ui.Text(m.videoRowsTitle).Style(style.Padding(8, 16), style.FontSize(13), style.FontWeight(style.Bold))
+			ui.List(m.videoRows, func(row videoindex.Row) string { return row.Plugin.Key }, func(row videoindex.Row, r ui.ListRow) {
+				a.videoIndexRow(t, row)
 			}).Style(style.MaxHeight(240))
 			ui.Divider()
 		}
@@ -290,6 +323,83 @@ func statusText(row subscription.Row) string {
 	default:
 		return "未安装"
 	}
+}
+
+func (a *App) videoIndexRow(t *ui.Theme, row videoindex.Row) {
+	p := row.Plugin
+	ui.Row().Style(style.Padding(6, 16), style.Gap(10), style.Align(style.Center)).Children(func() {
+		ui.Column().Style(style.Gap(2), style.Grow(1)).Children(func() {
+			ui.Text(p.Name).Style(style.SingleLine(true))
+			detail := fmt.Sprintf("%s · v%s · %s", p.Key, p.Version, sourceKindLabel(row.Kind))
+			if row.Status == subscription.StatusUpdate && row.InstalledVersion != "" {
+				detail += "（已装 v" + row.InstalledVersion + "）"
+			}
+			detail += " · " + videoStatusText(row)
+			if row.Bytes > 0 {
+				detail += fmt.Sprintf(" · %d 字节", row.Bytes)
+			}
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(detail).Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
+			if row.Problem != "" {
+				ui.Text(row.Problem).Style(style.FontSize(11), style.TextColor(style.RGB(230, 140, 0)))
+			}
+			if p.Deprecated {
+				ui.Text("作者已标记为弃用").Style(style.FontSize(11), style.TextColor(style.RGB(230, 140, 0)))
+			}
+		})
+		switch {
+		case row.Problem != "":
+			// The row itself says why it cannot be installed, so there is no
+			// button that would only fail.
+		case row.Status == subscription.StatusNew || row.Status == subscription.StatusUpdate:
+			label := "安装"
+			if row.Status == subscription.StatusUpdate {
+				label = "更新"
+			}
+			ui.Button(label).OnClick(func() {
+				defer bump()
+				a.installVideoEntry(row)
+			})
+		case row.Status == subscription.StatusInstalled:
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("已安装").Style(style.FontSize(11), style.TextColor(t.TextMuted))
+		case row.Status == subscription.StatusTooNew:
+			ui.Text("需要更新 App").Style(style.FontSize(11), style.TextColor(style.RGB(230, 140, 0)))
+		}
+	})
+}
+
+// videoStatusText is the row's state in the words the comic rows use.
+func videoStatusText(row videoindex.Row) string {
+	if row.Problem != "" {
+		return "不能安装"
+	}
+	switch row.Status {
+	case subscription.StatusUpdate:
+		return "可更新"
+	case subscription.StatusInstalled:
+		return "已安装"
+	case subscription.StatusTooNew:
+		return "需要更新 App"
+	default:
+		return "未安装"
+	}
+}
+
+// videoInstallableRow is a row "全部安装" may try: no stated problem, and the
+// index version is not already on disk.
+func videoInstallableRow(row videoindex.Row) bool {
+	return row.Problem == "" && (row.Status == subscription.StatusNew || row.Status == subscription.StatusUpdate)
+}
+
+func videoInstallableCount(rows []videoindex.Row) int {
+	n := 0
+	for _, row := range rows {
+		if videoInstallableRow(row) {
+			n++
+		}
+	}
+	return n
 }
 
 func (a *App) sourceRow(t *ui.Theme, rec plugin.Record) {
@@ -437,6 +547,149 @@ func (a *App) installEntry(row subscription.Row) {
 			a.loadIndex(indexURL)
 		})
 	}()
+}
+
+// loadVideoIndex reads a vcvideo.json subscription and lists its entries. It
+// is a separate document from the comic index, so it reads into its own rows.
+func (a *App) loadVideoIndex(rawURL string) {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return
+	}
+	a.manage.start("正在读取视频订阅…")
+	go func() {
+		ctx, cancel := a.manageContext()
+		defer cancel()
+		ctx, cancel = context.WithTimeout(ctx, 120*time.Second)
+		defer cancel()
+		idx, rows, err := videoindex.Read(ctx, a.core, rawURL, a.lib.Sources())
+		a.manageWin.Update(func() {
+			defer bump()
+			m := &a.manage
+			m.busy = ""
+			if err != nil {
+				m.done(err, "")
+				return
+			}
+			// The address is remembered for this run, the way the comic index is:
+			// reopening the manager offers what the user last used.
+			a.defaultVideoIndexURL = rawURL
+			m.videoIndexURL = rawURL
+			m.videoRows = rows
+			m.videoRowsTitle = "视频订阅：" + idx.Name
+			m.errText = ""
+			m.notice = fmt.Sprintf("视频订阅里有 %d 个源", len(rows))
+		})
+	}()
+}
+
+// installVideoEntry installs one entry of the video subscription. The index's
+// address is not needed here: the row already holds the resolved script URL and
+// the digests, and the persisted install path takes them one entry at a time.
+func (a *App) installVideoEntry(row videoindex.Row) {
+	a.manage.start("正在安装 " + row.Plugin.Name + "…")
+	go func() {
+		ctx, cancel := a.manageContext()
+		defer cancel()
+		ctx, cancel = context.WithTimeout(ctx, 120*time.Second)
+		defer cancel()
+		rec, err := videoindex.Install(ctx, a.core, a.lib, row)
+		a.manageWin.Update(func() {
+			defer bump()
+			if err != nil {
+				a.manage.done(err, "")
+				return
+			}
+			a.manage.done(nil, "已安装 "+rec.Name)
+			a.manage.markVideoInstalled(rec)
+			a.refreshSources()
+			a.refreshVideoWindow()
+		})
+	}()
+}
+
+// installAllVideoEntries installs every row the index offers and this client
+// can take, one at a time: the registry is one shared namespace, and a failure
+// on one source must not stop the rest.
+func (a *App) installAllVideoEntries() {
+	todo := make([]videoindex.Row, 0, len(a.manage.videoRows))
+	for _, row := range a.manage.videoRows {
+		if videoInstallableRow(row) {
+			todo = append(todo, row)
+		}
+	}
+	if len(todo) == 0 {
+		return
+	}
+	a.manage.start("正在安装视频源…")
+	go func() {
+		installed := 0
+		var failures []string
+		for i, row := range todo {
+			ctx, cancel := a.manageContext()
+			if ctx.Err() != nil {
+				cancel()
+				break
+			}
+			ctx, cancel = context.WithTimeout(ctx, 120*time.Second)
+			name := row.Plugin.Name
+			a.manageWin.Update(func() {
+				defer bump()
+				a.manage.busy = fmt.Sprintf("正在安装 %d/%d：%s", i+1, len(todo), name)
+			})
+			rec, err := videoindex.Install(ctx, a.core, a.lib, row)
+			cancel()
+			if err != nil {
+				log.Printf("nekophage: 视频源 %s 安装失败：%v", row.Plugin.Key, err)
+				failures = append(failures, name+"："+err.Error())
+				continue
+			}
+			installed++
+			a.manageWin.Update(func() {
+				defer bump()
+				a.manage.markVideoInstalled(rec)
+				a.refreshSources()
+				a.refreshVideoWindow()
+			})
+		}
+		a.manageWin.Update(func() {
+			defer bump()
+			m := &a.manage
+			m.busy = ""
+			if len(failures) > 0 {
+				m.errText = strings.Join(failures, "\n")
+				m.notice = fmt.Sprintf("已安装 %d 个视频源，%d 个没装上", installed, len(failures))
+				return
+			}
+			m.errText = ""
+			m.notice = fmt.Sprintf("已安装 %d 个视频源", installed)
+		})
+	}()
+}
+
+// markVideoInstalled turns the row that was just installed into an installed
+// row, so the list does not re-read the index for one file.
+func (m *manageState) markVideoInstalled(rec *plugin.Record) {
+	if rec == nil {
+		return
+	}
+	for i := range m.videoRows {
+		row := &m.videoRows[i]
+		if row.Plugin.Key != rec.Key {
+			continue
+		}
+		row.InstalledVersion = rec.Version
+		row.Problem = ""
+		row.Status = subscription.StatusInstalled
+	}
+}
+
+// refreshVideoWindow redraws the video window so a source installed here shows
+// up in its list at once.
+func (a *App) refreshVideoWindow() {
+	if a.videoWin != nil && !a.videoWin.IsDestroyed() {
+		a.videoWin.Update(bump)
+	}
 }
 
 // pickSourceFile captures the selected kind before the dialog opens, then
