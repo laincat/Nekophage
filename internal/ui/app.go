@@ -209,6 +209,9 @@ type App struct {
 	novels         novelPanel
 	// defaultIndex is the index URL tried first in the manager.
 	defaultIndex string
+	// defaultVideoIndexURL is the vcvideo.json address tried first in the
+	// manager's video subscription row.
+	defaultVideoIndexURL string
 
 	// gridIndex is the card chosen in the results grid.
 	gridIndex int
@@ -397,6 +400,11 @@ type DevOptions struct {
 // entry points at the pinned script and states the source's own requirement.
 const defaultComicIndex = "https://raw.githubusercontent.com/laincat/VeneraCat-Sources/main/compat/comic-index.json"
 
+// defaultVideoIndex is the video subscription generated from the same
+// collection. It is a vcvideo.json document, not a comic index: a comic-only
+// client must not read it and a video plugin must not land in the comic list.
+const defaultVideoIndex = "https://raw.githubusercontent.com/laincat/VeneraCat-Sources/main/compat/vcvideo.json"
+
 // New builds the app.
 // SetJSUI gives the app the source UI handler, so the window can show what a
 // source is waiting on.
@@ -411,8 +419,11 @@ func New(c *core.Core, lib *library.Library, srv *reader.Server) *App {
 		// The manager opens on our own collection's comic index, so a first
 		// start has something to install instead of an empty box. A source
 		// whose own minAppVersion is above this client's level stays refused:
-		// the index states the requirement, it does not relax it.
-		defaultIndex: defaultComicIndex}
+		// the index states the requirement, it does not relax it. The video
+		// subscription starts on the collection's vcvideo.json for the same
+		// reason, in the window's video row.
+		defaultIndex:         defaultComicIndex,
+		defaultVideoIndexURL: defaultVideoIndex}
 	a.dev.OpenChapter = -1
 	return a
 }

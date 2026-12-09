@@ -18,6 +18,11 @@ func explain(err error) string {
 	has := func(needle string) bool { return strings.Contains(lower, needle) }
 
 	switch {
+	case has("已拒绝安装") || has("视频订阅"):
+		// This client's own sentences about a video subscription already say
+		// what happened and which value was wrong, so neither the prefix nor
+		// the one-line clip would make them clearer.
+		return message
 	case has("context canceled") || has("cancelled"):
 		return "操作已取消"
 	case has("no such source") || has("source not found") || has("unknown source"):

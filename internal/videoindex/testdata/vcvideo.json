@@ -1,0 +1,37 @@
+{
+  "$schema": "vcvideo/1",
+  "name": "Nekophage video subscription fixture",
+  "description": "Checked in so the parse → list → install path runs without the network. The second entry declares a sha256 its file does not have; the third declares one byte too many.",
+  "plugins": [
+    {
+      "type": "js",
+      "key": "fixture_video",
+      "name": "Fixture video",
+      "version": "1.0.0",
+      "url": "fixture_video.js",
+      "sha256": "ee537e0ff4900da2ce24aa3d7a5b9e288a63263dcdd95129762c03ee8b0a6084",
+      "bytes": 420,
+      "tags": ["fixture"]
+    },
+    {
+      "type": "js",
+      "key": "fixture_bad_sha",
+      "name": "Fixture bad sha",
+      "version": "1.0.0",
+      "url": "fixture_bad_sha.js",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "bytes": 266,
+      "tags": ["fixture"]
+    },
+    {
+      "type": "js",
+      "key": "fixture_bad_bytes",
+      "name": "Fixture bad bytes",
+      "version": "1.0.0",
+      "url": "fixture_bad_bytes.js",
+      "sha256": "90fbde5b19b6437c935e48ef142b5e583b8f5e6dd5126f08a8f00389028e4113",
+      "bytes": 273,
+      "tags": ["fixture"]
+    }
+  ]
+}
