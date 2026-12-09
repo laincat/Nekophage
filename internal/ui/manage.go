@@ -185,127 +185,133 @@ func (a *App) manageView() {
 		m.videoIndexURL = a.defaultVideoIndexURL
 	}
 
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		ui.Column().Style(style.Padding(16), style.Gap(8)).Children(func() {
-			ui.Text("添加源").Style(style.FontSize(16), style.FontWeight(style.Bold))
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				kindSig := strSignal("manage-kind", func() string { return m.sourceKind })
-				ui.Select(kindSig, []string{"漫画源", "小说源", "视频源", "Kazumi 规则"}).Style(style.Width(150)).Label("源类型").Disabled(m.busy != "").OnChange(func() {
-					m.sourceKind = kindSig.Get()
-				})
-				urlSig := strSignal("manage-script-url", func() string { return m.scriptURL })
-				ui.TextInput(urlSig).OnChange(func() {
-					m.scriptURL = urlSig.Get()
-				}).Placeholder("源文件链接 https://…").Style(style.Grow(1))
-				ui.PrimaryButton("安装").Disabled(m.busy != "").OnClick(func() {
-					defer bump()
-					a.installScript(m.scriptURL)
-				})
-				ui.Button("从文件安装").Disabled(m.busy != "").OnClick(func() {
-					defer bump()
-					a.pickSourceFile()
-				})
-			})
-			// One address per track: main, extended and MOD. Each is read on its
-			// own, so a broken document costs its own track and not the others.
-			for _, lane := range lanes {
-				a.indexTrackRow(lane)
-			}
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Button("读取订阅").Disabled(m.busy != "").OnClick(func() {
-					defer bump()
-					a.loadSubscriptions()
-				})
-				ui.Button(fmt.Sprintf("安装所选（%d）", a.selectedComicCount())).Disabled(m.busy != "" || a.selectedComicCount() == 0).OnClick(func() {
-					defer bump()
-					a.installSelectedComicRows()
-				})
-				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text("同名的源按 主 > 扩展 > MOD 取；MOD 与自托管条目默认不选。").Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
-			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if m.comicSummary != "" {
-				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text("读到的："+m.comicSummary).Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
-			}
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				videoSig := strSignal("manage-video-index-url", func() string { return m.videoIndexURL })
-				ui.TextInput(videoSig).OnChange(func() {
-					m.videoIndexURL = videoSig.Get()
-				}).Placeholder("视频订阅 https://…/vcvideo.json").Style(style.Grow(1))
-				ui.Button("读取视频订阅").Disabled(m.busy != "").OnClick(func() {
-					defer bump()
-					a.loadVideoIndex(m.videoIndexURL)
-				})
-				ui.Button("全部安装").Disabled(m.busy != "" || videoInstallableCount(m.videoRows) == 0).OnClick(func() {
-					defer bump()
-					a.installAllVideoEntries()
-				})
-			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if m.errText != "" {
-				ui.Text(m.errText).Style(style.TextColor(style.RGB(224, 49, 49)), style.FontSize(12)).Selectable()
-			}
-			a.backupSection(t)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if m.notice != "" {
-				ui.Text(m.notice).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(12))
-			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if m.busy != "" {
+	// The page scrolls as a whole: the three addresses, the backup block and the
+	// lists do not fit one window, and a flex column that overflows shrinks its
+	// lists to nothing rather than letting them be reached. Each list keeps its
+	// own bound and scrolls inside it, so a long index is not built in full.
+	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
+			ui.Column().Style(style.Padding(16), style.Gap(8)).Children(func() {
+				ui.Text("添加源").Style(style.FontSize(16), style.FontWeight(style.Bold))
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-					ui.Spinner()
-					ui.Text(m.busy).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+					kindSig := strSignal("manage-kind", func() string { return m.sourceKind })
+					ui.Select(kindSig, []string{"漫画源", "小说源", "视频源", "Kazumi 规则"}).Style(style.Width(150)).Label("源类型").Disabled(m.busy != "").OnChange(func() {
+						m.sourceKind = kindSig.Get()
+					})
+					urlSig := strSignal("manage-script-url", func() string { return m.scriptURL })
+					ui.TextInput(urlSig).OnChange(func() {
+						m.scriptURL = urlSig.Get()
+					}).Placeholder("源文件链接 https://…").Style(style.Grow(1))
+					ui.PrimaryButton("安装").Disabled(m.busy != "").OnClick(func() {
+						defer bump()
+						a.installScript(m.scriptURL)
+					})
+					ui.Button("从文件安装").Disabled(m.busy != "").OnClick(func() {
+						defer bump()
+						a.pickSourceFile()
+					})
 				})
-			}
-		})
-		ui.Divider()
-
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if len(m.comicRows) > 0 {
-			ui.Text(m.comicRowsTitle).Style(style.Padding(8, 16), style.FontSize(13), style.FontWeight(style.Bold))
-			ui.List(m.comicRows, func(row comicTrackRow) string { return row.Key }, func(row comicTrackRow, r ui.ListRow) {
-				a.indexRow(t, row)
-			}).Style(style.MaxHeight(240))
-			ui.Divider()
-		}
-
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if len(m.comicProblems) > 0 {
-			ui.Column().Style(style.Padding(6, 16), style.Gap(2)).Children(func() {
-				ui.Textf("有 %d 处没能读出来（其余条目仍可安装）", len(m.comicProblems)).Style(style.FontSize(12), style.TextColor(style.RGB(230, 140, 0)))
-				for _, line := range m.comicProblems {
+				// One address per track: main, extended and MOD. Each is read on its
+				// own, so a broken document costs its own track and not the others.
+				for _, lane := range lanes {
+					a.indexTrackRow(lane)
+				}
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Button("读取订阅").Disabled(m.busy != "").OnClick(func() {
+						defer bump()
+						a.loadSubscriptions()
+					})
+					ui.Button(fmt.Sprintf("安装所选（%d）", a.selectedComicCount())).Disabled(m.busy != "" || a.selectedComicCount() == 0).OnClick(func() {
+						defer bump()
+						a.installSelectedComicRows()
+					})
 					// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text(line).Style(style.FontSize(11), style.TextColor(t.TextMuted)).Selectable()
+					ui.Text("同名的源按 主 > 扩展 > MOD 取；MOD 与自托管条目默认不选。").Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
+				})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				if m.comicSummary != "" {
+					// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("读到的："+m.comicSummary).Style(style.FontSize(11), style.TextColor(t.TextMuted), style.SingleLine(true))
+				}
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					videoSig := strSignal("manage-video-index-url", func() string { return m.videoIndexURL })
+					ui.TextInput(videoSig).OnChange(func() {
+						m.videoIndexURL = videoSig.Get()
+					}).Placeholder("视频订阅 https://…/vcvideo.json").Style(style.Grow(1))
+					ui.Button("读取视频订阅").Disabled(m.busy != "").OnClick(func() {
+						defer bump()
+						a.loadVideoIndex(m.videoIndexURL)
+					})
+					ui.Button("全部安装").Disabled(m.busy != "" || videoInstallableCount(m.videoRows) == 0).OnClick(func() {
+						defer bump()
+						a.installAllVideoEntries()
+					})
+				})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				if m.errText != "" {
+					ui.Text(m.errText).Style(style.TextColor(style.RGB(224, 49, 49)), style.FontSize(12)).Selectable()
+				}
+				a.backupSection(t)
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				if m.notice != "" {
+					ui.Text(m.notice).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(12))
+				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				if m.busy != "" {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Spinner()
+						ui.Text(m.busy).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+					})
 				}
 			})
 			ui.Divider()
-		}
 
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if len(m.videoRows) > 0 {
-			ui.Text(m.videoRowsTitle).Style(style.Padding(8, 16), style.FontSize(13), style.FontWeight(style.Bold))
-			ui.List(m.videoRows, func(row videoindex.Row) string { return row.Plugin.Key }, func(row videoindex.Row, r ui.ListRow) {
-				a.videoIndexRow(t, row)
-			}).Style(style.MaxHeight(240))
-			ui.Divider()
-		}
-
-		a.settingsPanel(t)
-
-		a.collectionsSection(t)
-
-		a.servicesSection(t)
-
-		installed := a.lib.Sources()
-		ui.Textf("已安装 %d 个源", len(installed)).Style(style.Padding(8, 16), style.FontSize(13), style.FontWeight(style.Bold))
-		ui.List(installed, func(rec plugin.Record) string { return rec.Key }, func(rec plugin.Record, r ui.ListRow) {
-			a.sourceRow(t, rec)
-		}).Style(style.Grow(1)).Children(func() {
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if len(installed) == 0 {
-				ui.Text("还没有安装源。").Style(style.Padding(12, 16), style.TextColor(style.Palette.TextMuted))
+			if len(m.comicRows) > 0 {
+				ui.Text(m.comicRowsTitle).Style(style.Padding(8, 16), style.FontSize(13), style.FontWeight(style.Bold))
+				ui.List(m.comicRows, func(row comicTrackRow) string { return row.Key }, func(row comicTrackRow, r ui.ListRow) {
+					a.indexRow(t, row)
+				}).Style(style.MaxHeight(320), style.NoShrink(true))
+				ui.Divider()
 			}
+
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if len(m.comicProblems) > 0 {
+				ui.Column().Style(style.Padding(6, 16), style.Gap(2)).Children(func() {
+					ui.Textf("有 %d 处没能读出来（其余条目仍可安装）", len(m.comicProblems)).Style(style.FontSize(12), style.TextColor(style.RGB(230, 140, 0)))
+					for _, line := range m.comicProblems {
+						// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(line).Style(style.FontSize(11), style.TextColor(t.TextMuted)).Selectable()
+					}
+				})
+				ui.Divider()
+			}
+
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if len(m.videoRows) > 0 {
+				ui.Text(m.videoRowsTitle).Style(style.Padding(8, 16), style.FontSize(13), style.FontWeight(style.Bold))
+				ui.List(m.videoRows, func(row videoindex.Row) string { return row.Plugin.Key }, func(row videoindex.Row, r ui.ListRow) {
+					a.videoIndexRow(t, row)
+				}).Style(style.MaxHeight(240))
+				ui.Divider()
+			}
+
+			a.settingsPanel(t)
+
+			a.collectionsSection(t)
+
+			a.servicesSection(t)
+
+			installed := a.lib.Sources()
+			ui.Textf("已安装 %d 个源", len(installed)).Style(style.Padding(8, 16), style.FontSize(13), style.FontWeight(style.Bold))
+			ui.List(installed, func(rec plugin.Record) string { return rec.Key }, func(rec plugin.Record, r ui.ListRow) {
+				a.sourceRow(t, rec)
+			}).Style(style.MaxHeight(360), style.NoShrink(true)).Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				if len(installed) == 0 {
+					ui.Text("还没有安装源。").Style(style.Padding(12, 16), style.TextColor(style.Palette.TextMuted))
+				}
+			})
 		})
 	})
 }
