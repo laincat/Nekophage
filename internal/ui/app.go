@@ -404,10 +404,16 @@ type DevOptions struct {
 
 // The manager's three comic subscription tracks start on the addresses the
 // vensrc publication keeps at its latest release: the curated main list, the
-// wider extended list and the MOD list it maintains itself. A publication that
-// keeps one list still works - fill the main track and leave the others empty.
-// Every entry of these lists points at the pinned script and states the
-// source's own requirement, which is still enforced.
+// wider extended list and the MOD list it maintains itself. That is a change of
+// what a first start opens on: it used to be the project's single combined
+// index, and the main track now lists that publication's curated 22 rather than
+// the combined list's 96.
+//
+// A publication that keeps one list still works - fill the main track and leave
+// the others empty - and the combined index is still published for anyone who
+// wants one list: VeneraCat-Sources/main/compat/comic-index.json can be pasted
+// into the main track. Every entry of these lists points at the pinned script
+// and states the source's own requirement, which is still enforced.
 const (
 	defaultMainIndex     = "https://github.com/laincat/vensrc/releases/latest/download/index.json"
 	defaultExtendedIndex = "https://github.com/laincat/vensrc/releases/latest/download/extended.json"
