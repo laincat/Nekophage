@@ -3,7 +3,7 @@ module github.com/laincat/nekophage
 go 1.27.4
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.6
+	github.com/egoist/mygo v1.0.0-beta.8
 	github.com/laincat/veneracat-core v0.0.0
 	golang.org/x/net v0.64.0
 	modernc.org/sqlite v1.64.1-0.20261207175558-04bfdfd36adb
