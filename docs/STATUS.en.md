@@ -49,8 +49,21 @@ The desktop uses MyGo for its main window and separate WebViews for reading, sig
 
 Release entry points are `scripts/package-windows.py` and `scripts/package-macos.sh`. Run `scripts/fetch-core.sh` to sync Core or pass a local checkout path. Windows ships a portable build only: one command produces a 7z and its `.sha256`, extracted where it is run, with no setup program and no zip. Run `Nekophage -version` to confirm the generated revision stamp.
 
+## Desktop behaviour and captures
+
+The desktop window runs MyGo `v1.0.0-beta.8` (PR #15). One fixture (`cmd/uicheck` against the repository's loopback source) was captured in both versions: browse, search results, details, reader page, settings and the reader window itself are byte-identical; the shelf differs by 44 pixels, the digit of the relative time ("3 分钟前" against "4 分钟前"). No layout, font or scroll offset moved.
+
+- **Capture focused and unfocused separately.** In a window that has lost focus MyGo draws a primary button as the outlined `primaryFadedStyle` instead of the accent fill, and dims the caption glyphs; that is what Windows does. beta.6 did not repaint on focus loss, so the same screen stayed lit there, while beta.8 repaints. When two builds are compared, one focused capture and one unfocused capture — never one against the other.
+- **The input method is verified end to end** (2026-12-09, Windows, Microsoft Pinyin): `nihao` composes to `nǐhǎo` with its underline, space accepts the candidate to `你好`, Enter runs the search, the caption reads 搜索: 你好 and 最近搜索 lists 你好. The candidate window (`Microsoft.IME.UIManager.CandidateWindow.Host`, 625×70) sits at screen `1746,396`, directly below the field (about `1681..1870 × 366..401`). That closes C8's "IME end to end still to confirm"; the candidate position is the same as beta.6's, and what beta.8 adds is the composed text reaching `ObserveInput`.
+- **The wheel does not step back** (beta.8 regression): a 60-entry shelf, 12 fast bursts of 2 notches 60 ms apart plus the inertial tail, 25 captures, the per-capture offset `156 192 215 181 199 198 179 216 199 189 188 216 | 0 0 0 0 0 0 0 0` pixels (positive is upward), with no step backwards.
+- **The caption** is still driven by real input on beta.8: `scripts/windows-caption-check.ps1`, all seven checks pass.
+
+The captures, the frame-by-frame images, the md5 table and the measuring scripts are in `E:/Code/local-reports/nekophage-ui-port/mygo-beta8/` (start with `measurements.md`).
+
 ## Follow-up and historical baselines
 
 - Carry window and source-switch cancellation, background I/O, WebView isolation, real decode, source partitions and media closure into the UI rewrite.
+- Only the browse screen and the caption have been photographed in both the focused and unfocused states; photograph the rest the same way before adding them here.
 - See [Video playback](VIDEO-PLAYBACK.en.md) for platform and media items still to verify. Consult the corresponding release tests for signing and native windows on each platform.
+- The MyGo upgrade's capture comparison and its three targeted results are under [desktop behaviour and captures](#desktop-behaviour-and-captures); the input method and the wheel are verified, while the composition event stream itself is only visible in code and captures, not in an automated assertion.
 - See the [code audit](CODE-AUDIT.en.md) and [architecture audit](analysis/architecture-audit.html) for historical baselines. The old status log is available with `git show 341cb9c:docs/STATUS.en.md`.
