@@ -290,6 +290,11 @@ func main() {
 				// and a row that was never read look the same in a capture.
 				log.Printf("comic tracks: %s", app.ComicTracksForCheck())
 				if win := app.ManageWindow(); win != nil && *comicTracksOut != "" {
+					// The window opens at 720px, which reaches only the first
+					// rows of a list this check is about. A taller one shows the
+					// MOD and self-hosted rows and what follows them.
+					win.SetSize(900, 1180)
+					time.Sleep(400 * time.Millisecond)
 					if shot, err := win.CapturePage(); err == nil {
 						if werr := os.WriteFile(*comicTracksOut, shot, 0o644); werr == nil {
 							log.Printf("comic tracks capture: %s (%d bytes)", *comicTracksOut, len(shot))
