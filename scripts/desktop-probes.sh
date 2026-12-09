@@ -20,6 +20,12 @@ cd "$(dirname "$0")/.."
 out=build/probes
 mkdir -p "$out"
 
+# Every reader probe listens on this port. A fixture left behind by an earlier
+# run keeps it, and each probe then fails at "bind" — a wall of FAILs that look
+# exactly like a regression but say nothing about the app. Stop before running
+# any of them and name the process that holds the port.
+sh scripts/probe-port.sh 18731
+
 failed=0
 report() {
 	if [ "$1" = 0 ]; then

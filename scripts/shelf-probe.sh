@@ -29,6 +29,9 @@ profile=$out/shelf-profile
 rm -rf "$profile"
 mkdir -p "$profile"
 port=18731
+# A leftover probe holding the port would fail the read for a reason that is not
+# the app; stop before running anything.
+sh scripts/probe-port.sh "$port"
 
 log=$out/shelf.log
 shot=$out/shelf.png
