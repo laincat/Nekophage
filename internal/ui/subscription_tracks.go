@@ -236,3 +236,26 @@ func (a *App) seedIndexTracks() {
 	a.manage.indexTracks = a.defaultIndexes
 	a.manage.tracksSeeded = true
 }
+
+// ComicTracksForCheck is the manager's comic list as one line, for a probe: what
+// each track contributed, how many rows survived the merge, what a batch install
+// would take now, and which rows are self-hosted. It reads the fields the window
+// draws, so a list that renders empty says so here too.
+func (a *App) ComicTracksForCheck() string {
+	m := &a.manage
+	per := map[subscriptionLane]int{}
+	self := make([]string, 0, 2)
+	for _, row := range m.comicRows {
+		per[row.Lane]++
+		if row.SelfHosted {
+			self = append(self, row.Key)
+		}
+	}
+	counts := make([]string, 0, laneCount)
+	for _, lane := range lanes {
+		counts = append(counts, fmt.Sprintf("%s=%d", lane.title(), per[lane]))
+	}
+	return fmt.Sprintf("merged=%d %s selected=%d selfHosted=%s problems=%d busy=%q",
+		len(m.comicRows), strings.Join(counts, " "), a.selectedComicCount(),
+		strings.Join(self, ","), len(m.comicProblems), m.busy)
+}

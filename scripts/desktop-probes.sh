@@ -309,6 +309,27 @@ go run ./cmd/uicheck -script internal/reader/testdata/loopback_source.js \
 	-out "$out/search.png" >"$out/search.log" 2>&1 || rc=$?
 report "$rc" "a search opens a comic whose detail lists its chapters" "$out/search.log"
 
+# The comic subscription is three tracks now: main, extended and MOD. A capture
+# cannot tell a merged list from a concatenated one, nor a ticked row from a row
+# that was never read, so the sources window reports what it holds — and the
+# capture beside it shows the three address fields, the merged rows, the
+# self-hosted marker and what 安装所选 would take.
+tracks_work=$(mktemp -d "$out/tracks.XXXXXX")
+rc=0
+go run ./cmd/uicheck -dir "$tracks_work" \
+	-comic-tracks internal/ui/testdata/subscriptions \
+	-comic-tracks-out "$out/manage-tracks.png" -wait 8s \
+	>"$out/manage-tracks.log" 2>&1 || rc=$?
+if [ "$rc" -eq 0 ]; then
+	for want in 'comic tracks: merged=6' '主订阅=3' '扩展=1' 'MOD=2' 'selected=4' 'selfHosted=mod_self' 'problems=0'; do
+		if ! grep -q "$want" "$out/manage-tracks.log"; then
+			printf 'FAIL  the sources window holds no %s\n' "$want" >&2
+			rc=1
+		fi
+	done
+fi
+report "$rc" "the three subscription tracks merge, preselect and mark self-hosted" "$out/manage-tracks.log"
+
 # A thread the source answers, in a window, with no network: the comment screen
 # is the one part of the source contract a capture tool can drive on its own.
 

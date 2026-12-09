@@ -338,6 +338,11 @@ type DevOptions struct {
 	// checkbox ticked, so a capture shows the state the checkbox reports rather
 	// than only that it renders.
 	BackupCookies bool
+	// ComicTracks opens the sources window on up to three subscription
+	// addresses (main, extended, MOD) and reads them, so the three-track list
+	// can be checked in a real window instead of only in a unit test. The
+	// documents are served by the probe.
+	ComicTracks []string
 	// Category opens the source's category page before capturing, so the
 	// tools can show it without a human clicking 分类.
 	Category bool
@@ -603,6 +608,19 @@ func (a *App) Run() error {
 			a.mu.Lock()
 			a.manage.backupCookies = true
 			a.mu.Unlock()
+		}
+		if len(a.dev.ComicTracks) > 0 {
+			// A probe's addresses take the place of the three defaults, and
+			// the window is opened already filled: the read then follows the
+			// path the 读取订阅 button takes.
+			for i, address := range a.dev.ComicTracks {
+				if i < int(laneCount) {
+					a.manage.indexTracks[subscriptionLane(i)] = address
+				}
+			}
+			a.manage.tracksSeeded = true
+			a.openManage()
+			a.loadSubscriptions()
 		}
 		if a.dev.AI {
 			a.openAI()
