@@ -36,13 +36,22 @@ sh scripts/macos-run.sh       # the whole macOS evidence chain, macOS only
 Replacing an asset under the same name does not mean the new bytes are being served: `https://github.com/<owner>/<repo>/releases/download/<tag>/<file>` can keep returning the cached copy for a while. This was seen for real — the API reported the new asset digest while the same plain URL still handed back the previous package, and only a URL with a random query returned the new one. What to do: download from the plain URL first and compare the **sha256 of the bytes you actually got** with the API's `assets[].digest`; if they differ the edge cache has not caught up, so fetch again from a URL with a random query and compare once more; only then compare against the published `.sha256`. The API digest is the authority, not the fact that a download finished:
 
 ```sh
-# The authority: the size and digest the API reports for each asset
-gh api repos/laincat/Nekophage/releases/tags/v0.3.0 --jq '.assets[] | "\(.name)  \(.size)  \(.digest)"'
-# Download with a cache-busting query; substitute the real tag and file name
-curl -fL "https://github.com/laincat/Nekophage/releases/download/v0.3.0/Nekophage-0.3.0-windows-amd64-b37f5d5.7z?v=$(date +%s)" -o /tmp/asset.7z
-# Compare the bytes, not the fact that the download said OK
-sha256sum /tmp/asset.7z
-sha256sum -c /tmp/asset.7z.sha256   # put the published .sha256 next to it first
+set -eu
+tag=v0.3.1
+asset=Nekophage-0.3.1-windows-amd64-3d359ae.7z
+endpoint="repos/laincat/Nekophage/releases/tags/$tag"
+url="https://github.com/laincat/Nekophage/releases/download/$tag"
+work=$(mktemp -d)
+cd "$work"
+expected=$(gh api "$endpoint" --jq ".assets[] | select(.name == \"$asset\") | .digest")
+case "$expected" in sha256:*) ;; *) exit 1 ;; esac
+curl -fL "$url/$asset" -o "$asset"
+if ! printf '%s  %s\n' "${expected#sha256:}" "$asset" | sha256sum -c -; then
+  curl -fL "$url/$asset?v=$(date +%s)" -o "$asset"
+  printf '%s  %s\n' "${expected#sha256:}" "$asset" | sha256sum -c -
+fi
+curl -fL "$url/$asset.sha256" -o "$asset.sha256"
+sha256sum -c "$asset.sha256"
 ```
 
 Rule: the downloaded sha256 must first equal the API's `assets[].digest` (if not, re-fetch with a random query), and then equal the published `.sha256`; only then has the readback passed. When just two of the three agree, find out whether the old package was served instead of calling it live.

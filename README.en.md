@@ -22,7 +22,7 @@ go run .
 
 ## Distribution
 
-Windows ships a portable build only: download `Nekophage-<version>-windows-amd64-<commit>.7z` and extract it with 7z somewhere writable (for example `D:\Apps\Nekophage`). The `data`, `cache`, `logs` and `webview` folders sit beside the executable; there is no setup program, no install or uninstall step and no registry entry. The build is unsigned, so Windows stops it once on first start — allow it with More info → Run anyway. The file hash is in the matching `.sha256`.
+Download the Windows amd64 portable `.7z` and its matching `.sha256` from [GitHub Releases](https://github.com/laincat/Nekophage/releases/latest). Verify the archive before extracting it to a writable folder (for example `D:\Apps\Nekophage`). There is no installer or registry entry. The app normally keeps `data`, `cache`, `logs` and `webview` beside the executable when the portable folder is writable. The build is unsigned, so Windows may warn on launch. Only run it if you trust its origin and the checksum matches. This release does not ship a macOS package.
 
 ## Documentation
 
