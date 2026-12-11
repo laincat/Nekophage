@@ -36,13 +36,22 @@ sh scripts/macos-run.sh       # 整条 macOS 证据链，只在 macOS 上跑
 替换同名资产后,「我下载了」不等于「已生效」:`https://github.com/<owner>/<repo>/releases/download/<tag>/<文件名>` 可能在一段时间内仍返回替换前的缓存(实测 API 报的资产 digest 已是新的,同一个不带参数的 URL 拿到的还是旧包,加一个随机 query 才是新的)。操作要求:先按原 URL 下一次,拿**实际下载到的 sha256** 与 API 的 `assets[].digest` 比;不一致就是服务端缓存还没刷新,用带随机 query 的 URL 重取一次再比;两者一致后再与发布的 `.sha256` 比。用 API 的 digest 做权威值,而不是「我下载了」:
 
 ```sh
-# 权威值:API 报的资产大小与 digest
-gh api repos/laincat/Nekophage/releases/tags/v0.3.0 --jq '.assets[] | "\(.name)  \(.size)  \(.digest)"'
-# 带 cache-bust 的下载,避免旧缓存;文件名与 tag 按实际替换
-curl -fL "https://github.com/laincat/Nekophage/releases/download/v0.3.0/Nekophage-0.3.0-windows-amd64-b37f5d5.7z?v=$(date +%s)" -o /tmp/asset.7z
-# 比对下载到的字节,而不是「下载成功」这句话
-sha256sum /tmp/asset.7z
-sha256sum -c /tmp/asset.7z.sha256   # 把发布的 .sha256 也放在同目录再跑
+set -eu
+tag=v0.3.1
+asset=Nekophage-0.3.1-windows-amd64-3d359ae.7z
+endpoint="repos/laincat/Nekophage/releases/tags/$tag"
+url="https://github.com/laincat/Nekophage/releases/download/$tag"
+work=$(mktemp -d)
+cd "$work"
+expected=$(gh api "$endpoint" --jq ".assets[] | select(.name == \"$asset\") | .digest")
+case "$expected" in sha256:*) ;; *) exit 1 ;; esac
+curl -fL "$url/$asset" -o "$asset"
+if ! printf '%s  %s\n' "${expected#sha256:}" "$asset" | sha256sum -c -; then
+  curl -fL "$url/$asset?v=$(date +%s)" -o "$asset"
+  printf '%s  %s\n' "${expected#sha256:}" "$asset" | sha256sum -c -
+fi
+curl -fL "$url/$asset.sha256" -o "$asset.sha256"
+sha256sum -c "$asset.sha256"
 ```
 
 判据:下载到的 sha256 必须先等于 API 的 `assets[].digest`(不一致就带随机 query 重取),再等于发布的 `.sha256`;三者一致才算回读通过。只对其中两个一致时,先弄清是不是拿到了旧包,不要把它当成「已生效」。

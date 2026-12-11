@@ -22,7 +22,7 @@ go run .
 
 ## 发行
 
-Windows 只发绿色便携版：下载 `Nekophage-<版本>-windows-amd64-<提交>.7z`，用 7z 解压到可写的位置（例如 `D:\Apps\Nekophage`）即可，`data`、`cache`、`logs`、`webview` 四个目录就在程序旁边；没有安装包，也没有安装或卸载步骤，不写注册表。绿色版未签名，首次运行时 Windows 会拦一次，点「更多信息 → 仍要运行」放行。文件校验见同名的 `.sha256`。
+从 [GitHub Releases](https://github.com/laincat/Nekophage/releases/latest) 下载 Windows amd64 的 `.7z` 绿色包和同名 `.sha256`。先校验归档，再解压到可写目录（例如 `D:\Apps\Nekophage`）。没有安装包，不写注册表；便携目录可写时，`data`、`cache`、`logs`、`webview` 默认放在程序旁边。绿色包未签名，Windows 启动时可能提示；只在来源可信且校验通过后运行。本 Release 不提供 macOS 安装包。
 
 ## 文档
 
