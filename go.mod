@@ -3,7 +3,7 @@ module github.com/laincat/nekophage
 go 1.27.4
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.10
+	github.com/egoist/mygo v1.0.0-beta.13
 	github.com/laincat/veneracat-core v0.0.0
 	golang.org/x/net v0.65.0
 	modernc.org/sqlite v1.64.1-0.20261207175558-04bfdfd36adb
@@ -15,6 +15,7 @@ require (
 	github.com/andybalholm/cascadia v1.3.6-0.20261204000020-49b015f4323c // indirect
 	github.com/antchfx/htmlquery v1.3.8-0.20261107161933-2c9352a08e10 // indirect
 	github.com/antchfx/xpath v1.3.10-0.20261112055513-f4198ffdacf7 // indirect
+	github.com/cloudflare/circl v1.6.2 // indirect
 	github.com/dustin/go-humanize v1.1.1-0.20261130160605-056ccdca489f // indirect
 	github.com/ebitengine/purego v0.12.0-alpha.2.0.20261208041630-2b5f3743a7eb // indirect
 	github.com/go-text/typesetting v0.3.6-0.20261203123218-a3a51fee9df9 // indirect
@@ -23,6 +24,7 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.2.1 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/image v0.49.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
