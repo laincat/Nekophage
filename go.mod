@@ -11,7 +11,7 @@ require (
 )
 
 require (
-	github.com/MoeForge/moego v0.1.0-alpha.5.0.20261121110745-1efd2e2f1346 // indirect
+	github.com/MoeForge/moego v0.1.0-alpha.6 // indirect
 	github.com/MoeForge/moejs v0.2.0-alpha.3 // indirect
 	github.com/andybalholm/cascadia v1.3.6-0.20261213221837-e042f41ae19e // indirect
 	github.com/antchfx/htmlquery v1.4.0 // indirect
