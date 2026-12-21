@@ -23,6 +23,7 @@ import (
 	"runtime/debug"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/protocol"
 	"github.com/laincat/nekophage/internal/browser"
 	"github.com/laincat/nekophage/internal/collections"
 	"github.com/laincat/nekophage/internal/core"
@@ -165,7 +166,7 @@ func main() {
 		srv.AttachSettings(settingsStore)
 	}
 	// The scheme must be registered before the reader's window is made.
-	if err := mygo.Protocol.Handle(reader.Scheme, srv); err != nil {
+	if err := protocol.Handle(reader.Scheme, srv); err != nil {
 		log.Fatal(err)
 	}
 	// Sources are restored here rather than in WhenReady: Core compiles a
