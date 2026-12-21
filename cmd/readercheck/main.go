@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/protocol"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/laincat/nekophage/internal/core"
@@ -171,7 +172,7 @@ func main() {
 		}
 		srv.AttachSettings(st)
 	}
-	if err := mygo.Protocol.Handle(reader.Scheme, srv); err != nil {
+	if err := protocol.Handle(reader.Scheme, srv); err != nil {
 		log.Fatal(err)
 	}
 	target := reader.ReaderURL(rec.Key, pick.ID, chapterID, d.Title)

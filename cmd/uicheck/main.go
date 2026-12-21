@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/protocol"
 	"github.com/laincat/nekophage/internal/browser"
 	"github.com/laincat/nekophage/internal/core"
 	"github.com/laincat/nekophage/internal/probesite"
@@ -200,7 +201,7 @@ func main() {
 	// The reader's scheme must be registered before its window is made, and
 	// the same server must reach the window that reports the position.
 	srv := reader.New(c)
-	if err := mygo.Protocol.Handle(reader.Scheme, srv); err != nil {
+	if err := protocol.Handle(reader.Scheme, srv); err != nil {
 		log.Fatalf("scheme: %v", err)
 	}
 	// A subscription document is fetched through the app's own transport, so a
