@@ -2,10 +2,10 @@
 
 [English](NOTICE.en.md) | 简体中文
 
-`hls.min.js` 是未经修改的 HLS.js v1.7.4,取自
-`https://github.com/video-dev/hls.js/releases/download/v1.7.4/release.zip`
-(`dist/hls.min.js`,623915 字节,SHA-256
-`cfc70cc9e9fc63d071919e087670abc760c8fd1bc889b88588026e4d22193bbe`)。
+`hls.min.js` 是未经修改的 HLS.js `1.7.6-0.canary.12168`，对应上游提交
+`11ebb651a603b1b1c8c6ea27eb55ea2ca6d86564`。运行 `npm pack hls.js@1.7.6-0.canary.12168 --ignore-scripts`，
+提取 `package/dist/hls.min.js`（626820 字节，SHA-256
+`fa06d3e2a29859a25e2f9131f1cb88578c1b475d510c289819d47c9d50e4c0f3`）。
 
 - HLS.js © 2017 Dailymotion 及其贡献者,Apache License 2.0,上游版权说明见同目录
   `HLS-LICENSE.txt`,Apache-2.0 完整条款见 `APACHE-2.0.txt`。

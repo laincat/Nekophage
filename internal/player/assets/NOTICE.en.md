@@ -2,10 +2,10 @@
 
 [简体中文](NOTICE.md) | English
 
-`hls.min.js` is HLS.js v1.7.4, unmodified, from
-`https://github.com/video-dev/hls.js/releases/download/v1.7.4/release.zip`
-(`dist/hls.min.js`, 623915 bytes, SHA-256
-`cfc70cc9e9fc63d071919e087670abc760c8fd1bc889b88588026e4d22193bbe`).
+`hls.min.js` is the unmodified HLS.js `1.7.6-0.canary.12168` build from commit
+`11ebb651a603b1b1c8c6ea27eb55ea2ca6d86564`. Run `npm pack hls.js@1.7.6-0.canary.12168 --ignore-scripts`
+and extract `package/dist/hls.min.js` (626820 bytes, SHA-256
+`fa06d3e2a29859a25e2f9131f1cb88578c1b475d510c289819d47c9d50e4c0f3`).
 
 - HLS.js © 2017 Dailymotion and contributors, Apache License 2.0 — the upstream copyright notice
   is in `HLS-LICENSE.txt`, and the complete license terms are in `APACHE-2.0.txt`.

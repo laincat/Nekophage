@@ -5,10 +5,10 @@ go 1.27.4
 toolchain go1.27.5
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.18.0.20261229012532-f24a7f2b0e7e
+	github.com/egoist/mygo v1.0.0-beta.19.0.20261231004315-0bab3a4f2d46
 	github.com/laincat/veneracat-core v0.0.0
-	golang.org/x/net v0.65.1-0.20261217202011-75aa760ea88c
-	modernc.org/sqlite v1.64.1-0.20261228171433-f2841c2c1859
+	golang.org/x/net v0.65.1-0.20261229202506-763a1cdc5d04
+	modernc.org/sqlite v1.64.1-0.20261230205026-e9e33df6bb5c
 )
 
 require (
@@ -17,7 +17,7 @@ require (
 	github.com/andybalholm/cascadia v1.3.6-0.20261228211116-c2fd786153f9 // indirect
 	github.com/antchfx/htmlquery v1.4.1-0.20261215161721-0b00e6543281 // indirect
 	github.com/antchfx/xpath v1.4.2-0.20261228095017-b434a4cb8324 // indirect
-	github.com/cloudflare/circl v1.6.6-0.20261216164134-db2e483979aa // indirect
+	github.com/cloudflare/circl v1.6.6-0.20261229203711-4eae25d207a3 // indirect
 	github.com/dustin/go-humanize v1.1.1-0.20261211012931-40bf541cde25 // indirect
 	github.com/ebitengine/purego v0.12.0-alpha.2.0.20261218143009-3285936baefd // indirect
 	github.com/go-text/typesetting v0.3.6-0.20261226135024-3ff6526bb861 // indirect
